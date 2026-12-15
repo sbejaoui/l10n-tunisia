@@ -209,6 +209,10 @@ class AccountMove(models.Model):
                 ),
                 currency=move.currency_id.name,
             )
+            message += "\n" + self.env._(
+                "Tax exemption certificate No.: %(certificate)s",
+                certificate=exemption.name or not_provided,
+            )
             if (
                 move.l10n_tn_endorsed_purchase_order
                 and move.l10n_tn_endorsed_purchase_order_date
@@ -218,9 +222,7 @@ class AccountMove(models.Model):
                     order=move.l10n_tn_endorsed_purchase_order,
                 )
             message += "\n" + self.env._(
-                "Tax exemption certificate No.: %(certificate)s\n"
                 "Exemption expiry date: %(expiry_date)s",
-                certificate=exemption.name or not_provided,
                 expiry_date=(
                     format_date(self.env, exemption.date_end)
                     if exemption.date_end
