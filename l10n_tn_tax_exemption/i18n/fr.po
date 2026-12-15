@@ -326,10 +326,16 @@ msgstr ""
 #. odoo-python
 #: code:addons/l10n_tn_tax_exemption/models/account_move.py:0
 msgid ""
-"Tax exemption certificate No.: %(certificate)s\n"
+"Tax exemption certificate No.: %(certificate)s"
+msgstr ""
+"N° du certificat d'exonération : %(certificate)s"
+
+#. module: l10n_tn_tax_exemption
+#. odoo-python
+#: code:addons/l10n_tn_tax_exemption/models/account_move.py:0
+msgid ""
 "Exemption expiry date: %(expiry_date)s"
 msgstr ""
-"N° du certificat d'exonération : %(certificate)s\n"
 "Date de fin d'exonération : %(expiry_date)s"
 
 #. module: l10n_tn_tax_exemption
