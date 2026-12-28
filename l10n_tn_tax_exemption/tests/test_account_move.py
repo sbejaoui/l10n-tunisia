@@ -274,8 +274,8 @@ class TestTaxExemptionCountry(AccountTestInvoicingCommon):
         self.assertEqual(len(lines), 4)
         self.assertTrue(lines[0].startswith("Indicative suspended VAT amount:"))
         self.assertIn(invoice.currency_id.name, lines[0])
-        self.assertEqual(lines[1], "Endorsed purchase order number: PO-001")
-        self.assertEqual(lines[2], "Tax exemption certificate No.: TN certificate")
+        self.assertEqual(lines[1], "Tax exemption certificate No.: TN certificate")
+        self.assertEqual(lines[2], "Endorsed purchase order number: PO-001")
         self.assertTrue(lines[3].startswith("Exemption expiry date:"))
 
     def test_suspended_vat_uses_discounted_exempt_line_amount(self):
