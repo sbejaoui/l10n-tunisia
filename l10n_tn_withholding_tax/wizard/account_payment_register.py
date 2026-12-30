@@ -480,6 +480,18 @@ class AccountPaymentRegister(models.TransientModel):
         self.filtered("withholding_tax_applicable").payment_difference_handling = "open"
         return result
 
+    def _is_withholding_only(self):
+        """the net is already paid, only the withholding remains to be registered"""
+        self.ensure_one()
+        currency = self.currency_id
+        lines = self.withholding_allocation_line_ids
+        return (
+            self.withholding_handling == "pay"
+            and currency.is_zero(self.amount)
+            and all(currency.is_zero(line.cash_amount) for line in lines)
+            and any(not currency.is_zero(line.withholding_amount) for line in lines)
+        )
+
     def _get_withholding_allocation_errors(self):
         self.ensure_one()
         errors = []
@@ -521,7 +533,10 @@ class AccountPaymentRegister(models.TransientModel):
             allocations
         ) != len(invoices):
             errors.append(self.env._("Provide exactly one allocation per invoice."))
-        if currency.compare_amounts(self.amount, 0) <= 0:
+        if (
+            currency.compare_amounts(self.amount, 0) <= 0
+            and not self._is_withholding_only()
+        ):
             errors.append(
                 self.env._("The bank/cash payment must be greater than zero.")
             )
@@ -638,17 +653,24 @@ class AccountPaymentRegister(models.TransientModel):
             for line in self.withholding_allocation_line_ids
             if not self.currency_id.is_zero(line.withholding_amount)
         ]
-        payments = super()._create_payments()
-        if len(payments) != 1:
-            raise UserError(
-                self.env._("Invoice allocations require one bank/cash payment.")
-            )
+        payments = self.env["account.payment"]
+        withholding_only = self._is_withholding_only()
+        if not withholding_only:
+            payments = super()._create_payments()
+            if len(payments) != 1:
+                raise UserError(
+                    self.env._("Invoice allocations require one bank/cash payment.")
+                )
         if self.withholding_handling == "pay":
             journal = self.env["account.journal"]._get_withholding_journal(
                 self.company_id
             )
             for invoice, withholding_type in withholdings:
-                self._register_withholding_payment(invoice, withholding_type, journal)
+                withholding = self._register_withholding_payment(
+                    invoice, withholding_type, journal
+                )
+                if withholding_only:
+                    payments |= withholding
         return payments
 
     def _init_payments(self, to_process, edit_mode=False):

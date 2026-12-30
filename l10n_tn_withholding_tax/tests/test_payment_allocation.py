@@ -60,6 +60,39 @@ class TestPaymentAllocation(WithholdingTaxTestCommon):
             self._create_payment_wizard(invoices).show_withholding_tax_applicable
         )
 
+    def test_withholding_left_unpaid_is_registered_alone(self):
+        for move_type in ("out_invoice", "in_invoice"):
+            with self.subTest(move_type=move_type):
+                wizard, invoices = self._allocation_wizard(move_type=move_type)
+                wizard._create_payments()
+                due = {invoice: invoice.amount_residual for invoice in invoices}
+                self.assertTrue(all(due.values()))
+
+                wizard = self._create_payment_wizard(invoices)
+                with Form(wizard) as form:
+                    form.withholding_tax_applicable = True
+                    form.withholding_handling = "pay"
+                self.assertEqual(wizard.amount, 0)
+                self.assertFalse(wizard.withholding_allocation_warning)
+                payments = wizard._create_payments()
+
+                self.assertEqual(payments.journal_id, self.withholding_journal)
+                self.assertEqual(len(payments), 2)
+                for invoice in invoices:
+                    withholding = invoice._get_reconciled_withholding_payments()
+                    self.assertAlmostEqual(withholding.amount, due[invoice])
+                    self.assertEqual(invoice.amount_residual, 0)
+
+    def test_nothing_to_pay_is_refused(self):
+        wizard, invoices = self._allocation_wizard()
+        wizard._create_payments()
+        wizard = self._create_payment_wizard(invoices)
+        with Form(wizard) as form:
+            form.withholding_tax_applicable = True
+            form.withholding_handling = "keep_unpaid"
+        with self.assertRaisesRegex(UserError, "greater than zero"):
+            wizard._create_payments()
+
     def test_single_invoice_registers_net_and_withholding_together(self):
         for move_type in ("out_invoice", "in_invoice"):
             for handling in ("pay", "keep_unpaid"):

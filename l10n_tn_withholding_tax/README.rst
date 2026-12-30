@@ -300,7 +300,9 @@ reconciliation follows the cash allocation of each invoice:
   invoice. No withholding payment is created.
 - **Register Withholding Payment** additionally creates one pending
   withholding payment per invoice. Certificate confirmation remains a
-  separate step.
+  separate step. When the net is already paid and only the withholding
+  remains, the bank/cash amount is 0 and only the withholding payments
+  are created.
 
 A warning shows differences from the suggested net total. Partial
 payments are allowed when the edited cash allocations add up to the
