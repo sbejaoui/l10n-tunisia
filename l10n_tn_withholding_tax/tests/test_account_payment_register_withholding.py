@@ -64,8 +64,8 @@ class TestAccountPaymentRegisterWithholding(WithholdingTaxTestCommon):
         unruled_wizard = self._create_payment_wizard(unruled_bill)
 
         self.assertIn(self.withholding_journal, eligible_wizard.available_journal_ids)
-        self.assertNotIn(
-            self.other_withholding_journal, eligible_wizard.available_journal_ids
+        self.assertEqual(
+            eligible_wizard.available_withholding_type_ids, self.withholding_type
         )
         self.assertNotIn(self.withholding_journal, unruled_wizard.available_journal_ids)
         self.assertIn(
@@ -78,11 +78,9 @@ class TestAccountPaymentRegisterWithholding(WithholdingTaxTestCommon):
         eligible_bill = self._create_move(self.product_a, 2000)
         unruled_bill = self._create_move(self.unruled_product, 2000)
         wizard = self._create_payment_wizard(eligible_bill | unruled_bill)
-        expected_amount = (
-            eligible_bill.amount_total * self.withholding_journal.withholding_tax_rate
-        )
+        expected_amount = eligible_bill.amount_total * self.withholding_type.rate
 
-        self.assertIn(self.withholding_journal.name, wizard.withholding_tax_alert)
+        self.assertIn(self.withholding_type.name, wizard.withholding_tax_alert)
         amount = formatLang(
             self.env, expected_amount, currency_obj=eligible_bill.currency_id
         )
@@ -92,7 +90,7 @@ class TestAccountPaymentRegisterWithholding(WithholdingTaxTestCommon):
         withholding_line = next(
             line
             for line in wizard.withholding_tax_alert.splitlines()
-            if f": {self.withholding_journal.name} (" in line
+            if f": {self.withholding_type.name} (" in line
         )
         self.assertIn(f"({amount})", withholding_line)
         self.assertNotIn(f"({doubled_amount})", withholding_line)
@@ -107,11 +105,12 @@ class TestAccountPaymentRegisterWithholding(WithholdingTaxTestCommon):
             form.journal_id = self.withholding_journal
             self.assertAlmostEqual(
                 form.amount,
-                eligible_bill.amount_total
-                * self.withholding_journal.withholding_tax_rate,
+                eligible_bill.amount_total * self.withholding_type.rate,
             )
 
-        self.assertEqual(wizard._get_withholding_eligible_bills(), eligible_bill)
+        self.assertEqual(
+            wizard._get_withholding_by_bill(), {eligible_bill: self.withholding_type}
+        )
 
     # Purpose: a multi-bill withholding payment must be created only for eligible bills.
     def test_multiple_bills_create_payment_only_for_eligible_bill(self):
@@ -128,7 +127,7 @@ class TestAccountPaymentRegisterWithholding(WithholdingTaxTestCommon):
         self.assertEqual(payments.journal_id, self.withholding_journal)
         self.assertAlmostEqual(
             payments.amount,
-            eligible_bill.amount_total * self.withholding_journal.withholding_tax_rate,
+            eligible_bill.amount_total * self.withholding_type.rate,
         )
         self.assertAlmostEqual(
             eligible_bill.amount_residual,
@@ -136,35 +135,37 @@ class TestAccountPaymentRegisterWithholding(WithholdingTaxTestCommon):
         )
         self.assertEqual(unruled_bill.amount_residual, unruled_bill.amount_total)
 
-    def test_amount_only_rule_creates_payment_for_eligible_bill(self):
-        eligible_bill = self._create_move(self.unruled_product, 2000)
-        below_threshold_bill = self._create_move(self.unruled_product, 500)
+    def test_amount_only_rule_withholds_every_bill_paid_together(self):
+        main_bill = self._create_move(self.unruled_product, 2000)
+        small_bill = self._create_move(self.unruled_product, 500)
+        bills = main_bill | small_bill
         self.withholding_rule.write(
             {
                 "product_id": [Command.clear()],
-                "amount": eligible_bill.amount_total,
+                "amount": main_bill.amount_total,
                 "description": "General withholding",
             }
         )
-        wizard = self._create_payment_wizard(eligible_bill | below_threshold_bill)
+        wizard = self._create_payment_wizard(bills)
 
         self.assertIn(self.withholding_journal, wizard.available_journal_ids)
         self.assertIn("General withholding", wizard.withholding_tax_alert)
         with Form(wizard) as form:
             form.journal_id = self.withholding_journal
-            self.assertAlmostEqual(form.amount, eligible_bill.amount_total * 0.015)
+            self.assertAlmostEqual(
+                form.amount, sum(bills.mapped("amount_total")) * 0.015
+            )
 
         payments = wizard._create_payments()
 
-        self.assertEqual(len(payments), 1)
-        self.assertAlmostEqual(payments.amount, eligible_bill.amount_total * 0.015)
-        self.assertAlmostEqual(
-            eligible_bill.amount_residual, eligible_bill.amount_total - payments.amount
-        )
-        self.assertEqual(
-            below_threshold_bill.amount_residual, below_threshold_bill.amount_total
-        )
-        next_wizard = self._create_payment_wizard(eligible_bill)
+        self.assertEqual(len(payments), 2)
+        for bill in bills:
+            withholding = bill._get_reconciled_withholding_payments()
+            self.assertAlmostEqual(withholding.amount, bill.amount_total * 0.015)
+            self.assertAlmostEqual(
+                bill.amount_residual, bill.amount_total - withholding.amount
+            )
+        next_wizard = self._create_payment_wizard(bills)
         self.assertFalse(next_wizard.withholding_tax_alert)
         self.assertNotIn(self.withholding_journal, next_wizard.available_journal_ids)
 
@@ -203,7 +204,10 @@ class TestAccountPaymentRegisterWithholding(WithholdingTaxTestCommon):
         next_wizard = self._create_payment_wizard(bill)
 
         self.assertTrue(bill.is_rs_paid)
-        self.assertTrue(bill.is_withholding_tax_rule_applied(self.withholding_rule))
+        self.assertFalse(bill._get_applicable_withholding_types())
+        self.assertEqual(payments.withholding_type_id, self.withholding_type)
+        self.assertEqual(payments.withholding_rate, 0.015)
+        self.assertEqual(payments.withholding_base, bill.amount_total)
         self.assertEqual(payments.journal_id, self.withholding_journal)
         self.assertFalse(next_wizard.withholding_tax_alert)
         self.assertNotIn(self.withholding_journal, next_wizard.available_journal_ids)
@@ -214,12 +218,12 @@ class TestAccountPaymentRegisterWithholding(WithholdingTaxTestCommon):
         wizard = self._create_payment_wizard(invoice)
 
         with Form(wizard) as form:
-            form.journal_id = self.inbound_withholding_journal
+            form.journal_id = self.withholding_journal
 
         payment = wizard._create_payments()
 
         self.assertEqual(payment.payment_type, "inbound")
-        self.assertEqual(payment.journal_id, self.inbound_withholding_journal)
+        self.assertEqual(payment.journal_id, self.withholding_journal)
         self.assertAlmostEqual(
             invoice.amount_residual, invoice.amount_total - payment.amount
         )
@@ -289,13 +293,97 @@ class TestAccountPaymentRegisterWithholding(WithholdingTaxTestCommon):
         wizard = self._create_payment_wizard(invoice | foreign_invoice)
 
         with Form(wizard) as form:
-            self.assertNotIn(
-                self.inbound_withholding_journal, form.available_journal_ids
-            )
+            self.assertNotIn(self.withholding_journal, form.available_journal_ids)
             self.assertIn("separately", form.withholding_tax_alert)
             self.assertFalse(form.show_withholding_tax_applicable)
 
-        wizard.journal_id = self.inbound_withholding_journal
+        wizard.journal_id = self.withholding_journal
         with self.assertRaisesRegex(UserError, "separately"):
             wizard._create_payments()
         self.assertFalse((invoice | foreign_invoice).matched_payment_ids)
+
+    def _add_second_product_rule(self):
+        """make the bills containing both products match two types"""
+        self.env["l10n.tn.withholding.rule"].create(
+            {
+                "product_id": [Command.set(self.unruled_product.ids)],
+                "withholding_type_id": self.other_withholding_type.id,
+            }
+        )
+        bill = self._create_move(self.product_a, 1000)
+        bill.button_draft()
+        bill.invoice_line_ids = [
+            Command.create({"product_id": self.unruled_product.id, "price_unit": 1000})
+        ]
+        bill.action_post()
+        return bill
+
+    def test_ambiguous_types_require_a_choice(self):
+        bill = self._add_second_product_rule()
+        wizard = self._create_payment_wizard(bill)
+        self.assertTrue(wizard.withholding_type_ambiguous)
+        self.assertIn("Several withholding types", wizard.withholding_config_message)
+        self.assertIn("configuration", wizard.withholding_config_message)
+
+        wizard.journal_id = self.withholding_journal
+        self.assertFalse(wizard.withholding_type_id)
+        with self.assertRaisesRegex(UserError, "Several withholding types"):
+            wizard._create_payments()
+
+        wizard = self._create_payment_wizard(bill)
+        with Form(wizard) as form:
+            form.journal_id = self.withholding_journal
+            self.assertFalse(form.withholding_type_id)
+            form.withholding_type_id = self.other_withholding_type
+            self.assertAlmostEqual(form.amount, bill.amount_total * 0.05)
+        payment = wizard._create_payments()
+        self.assertEqual(payment.withholding_type_id, self.other_withholding_type)
+        self.assertFalse(bill._get_applicable_withholding_types())
+
+    def test_ambiguous_bill_blocks_multiple_withholding(self):
+        bills = self._add_second_product_rule() | self._create_move(
+            self.product_a, 2000
+        )
+        wizard = self._create_payment_wizard(bills)
+        wizard.journal_id = self.withholding_journal
+        with self.assertRaisesRegex(UserError, "Several withholding types"):
+            wizard._create_payments()
+        self.assertFalse(bills.matched_payment_ids)
+
+    def test_missing_rate_message_points_to_configuration(self):
+        unruled = self._create_move(self.unruled_product, 2000)
+        wizard = self._create_payment_wizard(unruled)
+        self.assertFalse(wizard.withholding_type_ambiguous)
+        self.assertIn("No withholding rate", wizard.withholding_config_message)
+
+        ruled = self._create_move(self.product_a, 2000)
+        self.assertFalse(self._create_payment_wizard(ruled).withholding_config_message)
+        self.partner_a.country_id = self.env.ref("base.fr")
+        self.assertFalse(
+            self._create_payment_wizard(unruled).withholding_config_message
+        )
+
+    def test_withholding_cannot_exceed_remaining_balance(self):
+        bill = self._create_move(self.product_a, 2000)
+        bank_wizard = self._create_payment_wizard(bill)
+        with Form(bank_wizard) as form:
+            form.journal_id = self.company_data["default_journal_bank"]
+            form.amount = bill.amount_total - 10
+        bank_wizard._create_payments()
+        wizard = self._create_payment_wizard(bill)
+        with Form(wizard) as form:
+            form.journal_id = self.withholding_journal
+        with self.assertRaisesRegex(UserError, "exceeds the remaining balance"):
+            wizard._create_payments()
+        self.assertAlmostEqual(bill.amount_residual, 10)
+
+    def test_withholding_uses_original_total_after_partial_refund(self):
+        bill = self._create_move(self.product_a, 2000)
+        refund = self._create_move(self.product_a, 500, move_type="in_refund")
+        (bill | refund).line_ids.filtered(
+            lambda line: line.account_type == "liability_payable"
+        ).reconcile()
+        wizard = self._create_payment_wizard(bill)
+        with Form(wizard) as form:
+            form.journal_id = self.withholding_journal
+            self.assertAlmostEqual(form.amount, bill.amount_total * 0.015)

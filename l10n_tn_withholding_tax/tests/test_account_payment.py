@@ -12,14 +12,9 @@ from .common import WithholdingTaxTestCommon
 @tagged("post_install", "-at_install")
 class TestWithholdingPaymentReception(WithholdingTaxTestCommon):
     def _register_withholding(self, move):
-        journal = (
-            self.inbound_withholding_journal
-            if move.move_type == "out_invoice"
-            else self.withholding_journal
-        )
         wizard = self._create_payment_wizard(move)
         with Form(wizard) as form:
-            form.journal_id = journal
+            form.journal_id = self.withholding_journal
         return wizard._create_payments()
 
     def _check_certificate_flow(self, move_type):
@@ -109,6 +104,7 @@ class TestWithholdingPaymentReception(WithholdingTaxTestCommon):
         payment = self.env["account.payment"].create(
             {
                 "journal_id": self.withholding_journal.id,
+                "withholding_type_id": self.withholding_type.id,
                 "payment_type": "outbound",
                 "partner_type": "supplier",
                 "partner_id": self.partner_a.id,
@@ -124,6 +120,7 @@ class TestWithholdingPaymentReception(WithholdingTaxTestCommon):
             self.env["account.payment"].create(
                 {
                     "journal_id": self.withholding_journal.id,
+                    "withholding_type_id": self.withholding_type.id,
                     "payment_type": "outbound",
                     "partner_type": "supplier",
                     "partner_id": self.partner_a.id,
@@ -135,6 +132,7 @@ class TestWithholdingPaymentReception(WithholdingTaxTestCommon):
         payment = self.env["account.payment"].create(
             {
                 "journal_id": self.withholding_journal.id,
+                "withholding_type_id": self.withholding_type.id,
                 "payment_type": "outbound",
                 "partner_type": "supplier",
                 "partner_id": self.partner_a.id,
@@ -160,6 +158,7 @@ class TestWithholdingPaymentReception(WithholdingTaxTestCommon):
                     self.env["account.payment"].create(
                         {
                             "journal_id": journal.id,
+                            "withholding_type_id": self.withholding_type.id,
                             "partner_id": self.partner_a.id,
                             "partner_type": partner_type,
                             "payment_type": direction,
@@ -183,6 +182,7 @@ class TestWithholdingPaymentReception(WithholdingTaxTestCommon):
                     self.env["account.payment"].create(
                         {
                             "journal_id": journal.id,
+                            "withholding_type_id": self.withholding_type.id,
                             "partner_id": self.partner_a.id,
                             "partner_type": partner_type,
                             "payment_type": direction,
@@ -197,6 +197,7 @@ class TestWithholdingPaymentReception(WithholdingTaxTestCommon):
         payment = self.env["account.payment"].create(
             {
                 "journal_id": journal.id,
+                "withholding_type_id": self.withholding_type.id,
                 "partner_id": self.partner_a.id,
                 "partner_type": "customer",
                 "payment_type": "inbound",
@@ -219,6 +220,7 @@ class TestWithholdingPaymentReception(WithholdingTaxTestCommon):
                     self.env["account.payment"].create(
                         {
                             "journal_id": self.withholding_journal.id,
+                            "withholding_type_id": self.withholding_type.id,
                             "payment_type": "outbound",
                             "partner_type": "supplier",
                             "partner_id": self.partner_a.id,
@@ -273,6 +275,7 @@ class TestWithholdingPaymentReception(WithholdingTaxTestCommon):
             self.env["account.payment"].create(
                 {
                     "journal_id": self.withholding_journal.id,
+                    "withholding_type_id": self.withholding_type.id,
                     "payment_type": "outbound",
                     "partner_type": "supplier",
                     "partner_id": self.partner_a.id,
@@ -288,6 +291,7 @@ class TestWithholdingPaymentReception(WithholdingTaxTestCommon):
         payment = self.env["account.payment"].create(
             {
                 "journal_id": self.withholding_journal.id,
+                "withholding_type_id": self.withholding_type.id,
                 "payment_type": "outbound",
                 "partner_type": "supplier",
                 "partner_id": self.partner_a.id,
@@ -311,6 +315,7 @@ class TestWithholdingPaymentReception(WithholdingTaxTestCommon):
         invalid = self.env["account.payment"].create(
             {
                 "journal_id": self.withholding_journal.id,
+                "withholding_type_id": self.withholding_type.id,
                 "payment_type": "outbound",
                 "partner_type": "supplier",
                 "partner_id": self.partner_a.id,

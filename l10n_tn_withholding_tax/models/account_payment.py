@@ -11,6 +11,22 @@ class AccountPayment(models.Model):
     is_withholding_tax_payment = fields.Boolean(
         related="journal_id.is_withholding_tax_journal",
     )
+    withholding_type_id = fields.Many2one(
+        "l10n.tn.withholding.type",
+        ondelete="restrict",
+        check_company=True,
+        tracking=True,
+    )
+    withholding_rate = fields.Float(
+        compute="_compute_withholding_rate",
+        store=True,
+        precompute=True,
+        help="Rate of the withholding type when it was set on this payment.",
+    )
+    withholding_base = fields.Monetary(
+        copy=False,
+        help="Invoice total used to compute the withholding.",
+    )
     withholding_reception_confirmed = fields.Boolean(
         string="Certificate Confirmed",
         readonly=True,
@@ -30,6 +46,23 @@ class AccountPayment(models.Model):
         copy=False,
         tracking=True,
     )
+
+    # do not depend on the type rate, later changes must not rewrite the history
+    @api.depends("withholding_type_id")
+    def _compute_withholding_rate(self):
+        for payment in self:
+            payment.withholding_rate = payment.withholding_type_id.rate
+
+    @api.depends("withholding_type_id")
+    def _compute_outstanding_account_id(self):
+        result = super()._compute_outstanding_account_id()
+        for payment in self.filtered("withholding_type_id"):
+            account = payment.withholding_type_id._get_fiscal_account(
+                payment.payment_type
+            )
+            if account:
+                payment.outstanding_account_id = account
+        return result
 
     @api.depends(
         "reconciled_invoice_ids.payment_state",
@@ -108,6 +141,20 @@ class AccountPayment(models.Model):
             withholding.action_validate_withholding()
         return super(AccountPayment, self - withholding).action_validate()
 
+    @api.constrains("journal_id", "withholding_type_id")
+    def _check_withholding_type(self):
+        for payment in self:
+            if payment.is_withholding_tax_payment and not payment.withholding_type_id:
+                raise ValidationError(
+                    self.env._("Select a withholding type for the withholding payment.")
+                )
+            if payment.withholding_type_id and not payment.is_withholding_tax_payment:
+                raise ValidationError(
+                    self.env._(
+                        "A withholding type requires the withholding tax journal."
+                    )
+                )
+
     @api.constrains("journal_id", "company_id", "partner_id", "invoice_ids")
     def _check_withholding_country(self):
         for payment in self.filtered("is_withholding_tax_payment"):
@@ -166,7 +213,11 @@ class AccountPayment(models.Model):
 
     def _get_withholding_payment_account(self):
         self.ensure_one()
-        account = self.payment_method_line_id.payment_account_id
+        account = (
+            self.withholding_type_id._get_fiscal_account(self.payment_type)
+            if self.withholding_type_id
+            else False
+        ) or self.payment_method_line_id.payment_account_id
         self._check_withholding_payment_account(account)
         return account
 
@@ -184,7 +235,7 @@ class AccountPayment(models.Model):
                     raise ValidationError(
                         self.env._(
                             "A withholding payment must use the fiscal account "
-                            "configured on its payment method."
+                            "configured on its type or payment method."
                         )
                     )
                 continue

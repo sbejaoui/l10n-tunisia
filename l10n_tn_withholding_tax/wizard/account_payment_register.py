@@ -5,6 +5,19 @@ from odoo import Command, api, fields, models
 from odoo.exceptions import UserError
 from odoo.tools.misc import formatLang
 
+_WITHHOLDING_RULE_DEPENDS = (
+    "line_ids",
+    "line_ids.move_id.l10n_tn_is_domestic_transaction",
+    "line_ids.move_id.line_ids.matched_debit_ids",
+    "line_ids.move_id.line_ids.matched_credit_ids",
+    "line_ids.move_id.move_type",
+    "line_ids.move_id.company_id",
+    "line_ids.move_id.amount_total",
+    "line_ids.move_id.invoice_line_ids.product_id",
+    "line_ids.move_id.matched_payment_ids.state",
+    "line_ids.move_id.currency_id",
+)
+
 
 class AccountPaymentRegister(models.TransientModel):
     _inherit = "account.payment.register"
@@ -13,6 +26,25 @@ class AccountPaymentRegister(models.TransientModel):
     has_multiple_bills = fields.Boolean(compute="_compute_has_multiple_bills")
     multiple_bills_alert = fields.Text(compute="_compute_multiple_bills_alert")
     withholding_journal_selected = fields.Boolean()
+    available_withholding_type_ids = fields.Many2many(
+        "l10n.tn.withholding.type",
+        compute="_compute_available_withholding_type_ids",
+    )
+    withholding_type_id = fields.Many2one(
+        "l10n.tn.withholding.type",
+        compute="_compute_withholding_type_id",
+        store=True,
+        readonly=False,
+        domain="[('id', 'in', available_withholding_type_ids)]",
+        help="If the expected rate is not listed, review the withholding types "
+        "and rules in the configuration.",
+    )
+    withholding_type_ambiguous = fields.Boolean(
+        compute="_compute_withholding_config_message",
+    )
+    withholding_config_message = fields.Text(
+        compute="_compute_withholding_config_message",
+    )
     show_withholding_tax_applicable = fields.Boolean(
         compute="_compute_show_withholding_tax_applicable",
     )
@@ -33,13 +65,105 @@ class AccountPaymentRegister(models.TransientModel):
         compute="_compute_withholding_allocation_warning",
     )
 
-    @api.onchange("journal_id")
+    @api.depends(*_WITHHOLDING_RULE_DEPENDS)
+    def _compute_available_withholding_type_ids(self):
+        for wizard in self:
+            wizard.available_withholding_type_ids = (
+                self.env["l10n.tn.withholding.type"]
+                .browse()
+                .union(*wizard._get_withholding_types_by_bill().values())
+            )
+
+    def _get_withholding_types_by_bill(self):
+        self.ensure_one()
+        bills = self.line_ids.move_id
+        # the minimum amount was already checked on all the invoices paid together
+        forced_type_id = self.env.context.get("l10n_tn_withholding_type_id")
+        if forced_type_id:
+            forced_type = self.env["l10n.tn.withholding.type"].browse(forced_type_id)
+            return dict.fromkeys(bills._origin, forced_type)
+        rules_by_bill = self.env["l10n.tn.withholding.rule"]._get_rules_by_invoice(
+            bills
+        )
+        return {
+            bill: rules.withholding_type_id for bill, rules in rules_by_bill.items()
+        }
+
+    @api.depends("journal_id", "available_withholding_type_ids")
+    def _compute_withholding_type_id(self):
+        for wizard in self:
+            types = wizard.available_withholding_type_ids._origin
+            wizard.withholding_type_id = (
+                types
+                if wizard.journal_id.is_withholding_tax_journal
+                and len(wizard.line_ids.move_id) == 1
+                and len(types) == 1
+                else False
+            )
+
+    @api.depends(*_WITHHOLDING_RULE_DEPENDS)
+    def _compute_withholding_config_message(self):
+        for wizard in self:
+            bills = wizard.line_ids.move_id
+            ambiguous_bills = wizard._get_ambiguous_withholding_bills()
+            wizard.withholding_type_ambiguous = bool(ambiguous_bills)
+            wizard.withholding_config_message = False
+            if ambiguous_bills:
+                wizard.withholding_config_message = (
+                    wizard._get_ambiguous_withholding_message(ambiguous_bills)
+                )
+            elif (
+                not wizard.available_withholding_type_ids
+                and any(
+                    bill.move_type in ("out_invoice", "in_invoice")
+                    and bill._is_withholding_tax_applicable()
+                    and not bill._get_reconciled_withholding_payments()
+                    for bill in bills
+                )
+                and self.env["account.journal"]._get_withholding_journal(
+                    bills.company_id[:1]
+                )
+            ):
+                wizard.withholding_config_message = self.env._(
+                    "No withholding rate applies. If you expected one, review "
+                    "the withholding types and rules in the configuration."
+                )
+
+    def _get_ambiguous_withholding_bills(self):
+        self.ensure_one()
+        types_by_bill = self._get_withholding_types_by_bill()
+        return self.env["account.move"].union(
+            *(bill for bill, types in types_by_bill.items() if len(types) > 1)
+        )
+
+    def _get_ambiguous_withholding_message(self, bills):
+        return self.env._(
+            "Several withholding types match %(invoices)s. Choose only one per "
+            "invoice. If the expected rate is not listed, review the withholding "
+            "types and rules in the configuration.",
+            invoices=", ".join(bills.mapped("display_name")),
+        )
+
+    def _get_withholding_by_bill(self):
+        """return the type to register per eligible bill, empty when ambiguous"""
+        self.ensure_one()
+        bills = self.line_ids.move_id
+        result = {}
+        for bill, types in self._get_withholding_types_by_bill().items():
+            if len(bills) == 1:
+                result[bill] = self.withholding_type_id._origin & types
+            else:
+                result[bill] = types if len(types) == 1 else types.browse()
+        return result
+
+    @api.onchange("journal_id", "withholding_type_id")
     def _calculate_withholding_amount(self):
         if self.journal_id.is_withholding_tax_journal:
-            eligible_bills = self._get_withholding_eligible_bills()
-            total_amount = sum(bill.amount_total for bill in eligible_bills)
-            withholding_amount = total_amount * self.journal_id.withholding_tax_rate
-            self.amount = withholding_amount
+            self.amount = sum(
+                withholding_type._get_withholding_amount(bill)
+                for bill, withholding_type in self._get_withholding_by_bill().items()
+                if withholding_type
+            )
             self.withholding_journal_selected = True
         elif self.journal_id and self.withholding_journal_selected:
             self.withholding_journal_selected = False
@@ -47,17 +171,7 @@ class AccountPaymentRegister(models.TransientModel):
             self.custom_user_currency_id = False
             self._compute_amount()
 
-    @api.depends(
-        "line_ids",
-        "line_ids.move_id.l10n_tn_is_domestic_transaction",
-        "line_ids.move_id.line_ids.matched_debit_ids",
-        "line_ids.move_id.line_ids.matched_credit_ids",
-        "line_ids.move_id.move_type",
-        "line_ids.move_id.company_id",
-        "line_ids.move_id.amount_total",
-        "line_ids.move_id.invoice_line_ids.product_id",
-        "line_ids.move_id.currency_id",
-    )
+    @api.depends(*_WITHHOLDING_RULE_DEPENDS)
     def _compute_withholding_tax_alert(self):
         for record in self:
             invoices = record.line_ids.move_id
@@ -68,17 +182,18 @@ class AccountPaymentRegister(models.TransientModel):
                     "in different currencies."
                 )
                 continue
-            rules = self.env["l10n.tn.withholding.rule"]._get_applicable_rules(invoices)
+            Rule = self.env["l10n.tn.withholding.rule"]
+            rules_by_bill = Rule._get_rules_by_invoice(invoices)
+            rules = Rule.union(*rules_by_bill.values())
 
             if rules:
                 message = self.env._("Applicable withholding rules:\n")
                 for rule in rules:
-                    eligible_bills = invoices.filtered(
-                        lambda bill, bound_rule=rule: (
-                            bound_rule
-                            in self.env[
-                                "l10n.tn.withholding.rule"
-                            ]._get_applicable_rules(bill)
+                    eligible_bills = self.env["account.move"].union(
+                        *(
+                            bill
+                            for bill, bill_rules in rules_by_bill.items()
+                            if rule in bill_rules
                         )
                     )
 
@@ -121,15 +236,8 @@ class AccountPaymentRegister(models.TransientModel):
         if not self.journal_id.is_withholding_tax_journal:
             return
 
-        payments = self.line_ids.move_id.mapped(
-            lambda invoice: invoice._get_reconciled_withholding_payments()
-        )
-
-        if any(
-            payment.journal_id == self.journal_id
-            and payment.state in ("in_process", "paid")
-            for payment in payments
-        ):
+        bills = self.line_ids.move_id
+        if bills and all(bill._get_reconciled_withholding_payments() for bill in bills):
             raise UserError(self.env._("This withholding tax has already been paid."))
 
     def _create_payments(self):
@@ -149,98 +257,134 @@ class AccountPaymentRegister(models.TransientModel):
                 )
             )
 
-        eligible_bills = self._get_withholding_eligible_bills()
-        if not eligible_bills:
+        self._check_withholding_tax_already_paid()
+        withholding_by_bill = self._get_withholding_by_bill()
+        if not withholding_by_bill:
             raise UserError(
-                self.env._("No selected bill is eligible for this withholding journal.")
+                self.env._(
+                    "No withholding type applies to the selected invoices. "
+                    "Review the withholding types and rules in the configuration."
+                )
             )
+        missing = self.env["account.move"].union(
+            *(bill for bill, wh_type in withholding_by_bill.items() if not wh_type)
+        )
+        if missing:
+            raise UserError(self._get_ambiguous_withholding_message(missing))
 
         if not self.has_multiple_bills:
+            self._check_withholding_residual(self.line_ids.move_id)
             return super()._create_payments()
 
         payments = self.env["account.payment"]
-        for bill in eligible_bills:
-            payment_wizard = (
-                self.env["account.payment.register"]
-                .with_context(
-                    active_model="account.move",
-                    active_ids=[bill.id],
+        for bill, withholding_type in withholding_by_bill.items():
+            payments |= self._register_withholding_payment(
+                bill,
+                withholding_type,
+                self.journal_id,
+                payment_method_line=self.payment_method_line_id,
+            )
+        return payments
+
+    def _check_withholding_residual(self, bill):
+        self.ensure_one()
+        residual = bill.currency_id._convert(
+            bill.amount_residual,
+            self.currency_id,
+            self.company_id,
+            self.payment_date,
+        )
+        if self.currency_id.compare_amounts(self.amount, residual) > 0:
+            raise UserError(
+                self.env._(
+                    "The withholding amount (%(amount)s) exceeds the remaining "
+                    "balance of %(invoice)s (%(residual)s).",
+                    amount=formatLang(
+                        self.env, self.amount, currency_obj=self.currency_id
+                    ),
+                    invoice=bill.display_name,
+                    residual=formatLang(
+                        self.env, residual, currency_obj=self.currency_id
+                    ),
                 )
-                .create({})
             )
 
-            payment_wizard.journal_id = self.journal_id
-            payment_wizard.payment_date = self.payment_date
-            payment_wizard.payment_method_line_id = self.payment_method_line_id
-            payment_wizard._calculate_withholding_amount()
+    def _register_withholding_payment(
+        self, bill, withholding_type, journal, payment_method_line=None
+    ):
+        wizard = (
+            self.env["account.payment.register"]
+            .with_context(
+                active_model="account.move",
+                active_ids=bill.ids,
+                l10n_tn_withholding_type_id=withholding_type.id,
+            )
+            .create({})
+        )
+        amount = withholding_type._get_withholding_amount(bill)
+        wizard.journal_id = journal
+        wizard.withholding_type_id = withholding_type
+        wizard.payment_date = self.payment_date
+        if payment_method_line:
+            wizard.payment_method_line_id = payment_method_line
+        wizard.custom_user_amount = amount
+        wizard.custom_user_currency_id = bill.currency_id
+        wizard.amount = amount
+        wizard.payment_difference_handling = "open"
+        return wizard._create_payments()
 
-            payments |= payment_wizard._create_payments()
+    def _get_withholding_payment_vals(self):
+        self.ensure_one()
+        if not self.journal_id.is_withholding_tax_journal:
+            return {}
+        return {
+            "withholding_type_id": self.withholding_type_id.id,
+            "withholding_base": self.line_ids.move_id.amount_total,
+        }
 
-        return payments
+    def _create_payment_vals_from_wizard(self, batch_result):
+        return {
+            **super()._create_payment_vals_from_wizard(batch_result),
+            **self._get_withholding_payment_vals(),
+        }
+
+    def _create_payment_vals_from_batch(self, batch_result):
+        return {
+            **super()._create_payment_vals_from_batch(batch_result),
+            **self._get_withholding_payment_vals(),
+        }
 
     @api.depends(
         "payment_type",
         "company_id",
         "can_edit_wizard",
-        "line_ids.move_id.l10n_tn_is_domestic_transaction",
-        "line_ids.move_id.line_ids.matched_debit_ids",
-        "line_ids.move_id.line_ids.matched_credit_ids",
-        "line_ids.move_id.move_type",
-        "line_ids.move_id.company_id",
-        "line_ids.move_id.amount_total",
-        "line_ids.move_id.invoice_line_ids.product_id",
         "withholding_tax_applicable",
-        "line_ids.move_id.currency_id",
+        *_WITHHOLDING_RULE_DEPENDS,
     )
     def _compute_available_journal_ids(self):
         res = super()._compute_available_journal_ids()
         for wizard in self:
             invoices = wizard.line_ids.move_id
-            rules = self.env["l10n.tn.withholding.rule"]._get_applicable_rules(invoices)
-            wizard.available_journal_ids = (
-                wizard.available_journal_ids.filtered(
-                    lambda j: not j.is_withholding_tax_journal
-                )
-                + rules.withholding_journal_id
+            journals = wizard.available_journal_ids.filtered(
+                lambda journal: not journal.is_withholding_tax_journal
             )
-            if wizard.withholding_tax_applicable or len(invoices.currency_id) > 1:
-                wizard.available_journal_ids = wizard.available_journal_ids.filtered(
-                    lambda journal: not journal.is_withholding_tax_journal
+            if (
+                wizard.available_withholding_type_ids
+                and not wizard.withholding_tax_applicable
+                and len(invoices.currency_id) == 1
+            ):
+                journals |= self.env["account.journal"]._get_withholding_journal(
+                    wizard.company_id
                 )
-
+            wizard.available_journal_ids = journals
         return res
 
-    def _get_withholding_eligible_bills(self):
-        self.ensure_one()
-        rules = self.env["l10n.tn.withholding.rule"]
-
-        return self.line_ids.move_id.filtered(
-            lambda bill: (
-                self.journal_id
-                in rules._get_applicable_rules(bill).withholding_journal_id
-            )
-        )
-
-    @api.depends(
-        "line_ids",
-        "line_ids.move_id.l10n_tn_is_domestic_transaction",
-        "line_ids.move_id.line_ids.matched_debit_ids",
-        "line_ids.move_id.line_ids.matched_credit_ids",
-        "line_ids.move_id.move_type",
-        "line_ids.move_id.company_id",
-        "line_ids.move_id.amount_total",
-        "line_ids.move_id.invoice_line_ids.product_id",
-        "line_ids.move_id.matched_payment_ids.state",
-        "line_ids.move_id.currency_id",
-    )
+    @api.depends(*_WITHHOLDING_RULE_DEPENDS)
     def _compute_show_withholding_tax_applicable(self):
-        rules = self.env["l10n.tn.withholding.rule"]
         for wizard in self:
-            invoices = wizard.line_ids.move_id
             wizard.show_withholding_tax_applicable = (
-                len(invoices) > 1
-                and len(invoices.currency_id) == 1
-                and bool(rules._get_applicable_rules(invoices))
+                wizard.line_ids.move_id.currency_id == wizard.company_currency_id
+                and bool(wizard.available_withholding_type_ids)
             )
 
     @api.depends(
@@ -255,20 +399,22 @@ class AccountPaymentRegister(models.TransientModel):
         "withholding_tax_applicable",
     )
     def _compute_withholding_allocation_line_ids(self):
-        rules = self.env["l10n.tn.withholding.rule"]
         for wizard in self:
             commands = [Command.clear()]
             if wizard.withholding_tax_applicable:
+                types_by_bill = wizard._get_withholding_types_by_bill()
                 for invoice in wizard.line_ids.move_id.sorted("id"):
-                    journals = rules._get_applicable_rules(
-                        invoice
-                    ).withholding_journal_id
+                    types = types_by_bill.get(
+                        invoice._origin, self.env["l10n.tn.withholding.type"]
+                    )
                     commands.append(
                         Command.create(
                             {
                                 "invoice_id": invoice.id,
                                 "invoice_balance": invoice.amount_residual,
-                                "withholding_journal_ids": [Command.set(journals.ids)],
+                                "withholding_type_id": (
+                                    types.id if len(types) == 1 else False
+                                ),
                             }
                         )
                     )
@@ -341,7 +487,7 @@ class AccountPaymentRegister(models.TransientModel):
         allocations = self.withholding_allocation_line_ids
         currency = self.currency_id
         if (
-            len(invoices) < 2
+            not invoices
             or len(self.batches) != 1
             or len(invoices.company_id) != 1
             or invoices.company_id != self.company_id
@@ -353,7 +499,7 @@ class AccountPaymentRegister(models.TransientModel):
         ):
             errors.append(
                 self.env._(
-                    "Select at least two invoices for one partner, company and "
+                    "Select invoices for one partner, company and "
                     "receivable/payable account, without mixing invoices and refunds."
                 )
             )
@@ -383,22 +529,29 @@ class AccountPaymentRegister(models.TransientModel):
             errors.append(
                 self.env._("Cash allocations must total the bank/cash payment amount.")
             )
-        rules = self.env["l10n.tn.withholding.rule"]
+        if (
+            self.withholding_handling == "pay"
+            and allocations.withholding_type_id
+            and not self.env["account.journal"]._get_withholding_journal(
+                self.company_id
+            )
+        ):
+            errors.append(
+                self.env._("Configure a withholding tax journal for the company.")
+            )
+        types_by_bill = self._get_withholding_types_by_bill()
         for line in allocations:
             invoice = line.invoice_id
-            journals = rules._get_applicable_rules(invoice).withholding_journal_id
-            # onchange x2many records have virtual ids, compare their database origins
-            selected_journals = line.withholding_journal_ids._origin
-            if selected_journals - journals or any(
-                journal.company_id != self.company_id
-                or not journal.is_withholding_tax_journal
-                or not 0 < journal.withholding_tax_rate <= 1
-                for journal in selected_journals
-            ):
+            types = types_by_bill.get(
+                invoice._origin, self.env["l10n.tn.withholding.type"]
+            )
+            if not line.withholding_type_id and len(types) > 1:
+                errors.append(self._get_ambiguous_withholding_message(invoice))
+            elif line.withholding_type_id._origin - types:
                 errors.append(
                     self.env._(
-                        "The withholding journals or rates for %(invoice)s "
-                        "do not match its applicable rules.",
+                        "The withholding type of %(invoice)s "
+                        "does not match its applicable rules.",
                         invoice=invoice.display_name,
                     )
                 )
@@ -436,6 +589,7 @@ class AccountPaymentRegister(models.TransientModel):
         "currency_id",
         "journal_id",
         "withholding_allocation_line_ids.cash_amount",
+        "withholding_allocation_line_ids.withholding_type_id",
         "withholding_allocation_line_ids.withholding_amount",
         "withholding_allocation_line_ids.invoice_id.amount_residual",
     )
@@ -444,10 +598,10 @@ class AccountPaymentRegister(models.TransientModel):
             messages = []
             if wizard.withholding_tax_applicable:
                 messages = wizard._get_withholding_allocation_errors()
-                if not wizard.withholding_allocation_line_ids.withholding_journal_ids:
+                if not wizard.withholding_allocation_line_ids.withholding_type_id:
                     messages.append(
                         self.env._(
-                            "No withholding journals are selected. "
+                            "No withholding type is selected. "
                             "No withholding will be reserved or registered."
                         )
                     )
@@ -478,31 +632,23 @@ class AccountPaymentRegister(models.TransientModel):
         self.group_payment = True
         self.installments_mode = "full"
         self.payment_difference_handling = "open"
+        # the first reconciled withholding would change the total of the others
+        withholdings = [
+            (line.invoice_id, line.withholding_type_id)
+            for line in self.withholding_allocation_line_ids
+            if not self.currency_id.is_zero(line.withholding_amount)
+        ]
         payments = super()._create_payments()
         if len(payments) != 1:
             raise UserError(
                 self.env._("Invoice allocations require one bank/cash payment.")
             )
         if self.withholding_handling == "pay":
-            for line in self.withholding_allocation_line_ids:
-                for journal, amount in line._get_withholding_amounts():
-                    if self.currency_id.is_zero(amount):
-                        continue
-                    withholding_wizard = (
-                        self.env["account.payment.register"]
-                        .with_context(
-                            active_model="account.move",
-                            active_ids=line.invoice_id.ids,
-                        )
-                        .create({})
-                    )
-                    withholding_wizard.journal_id = journal
-                    withholding_wizard.payment_date = self.payment_date
-                    withholding_wizard.custom_user_amount = amount
-                    withholding_wizard.custom_user_currency_id = self.currency_id
-                    withholding_wizard.amount = amount
-                    withholding_wizard.payment_difference_handling = "open"
-                    withholding_wizard._create_payments()
+            journal = self.env["account.journal"]._get_withholding_journal(
+                self.company_id
+            )
+            for invoice, withholding_type in withholdings:
+                self._register_withholding_payment(invoice, withholding_type, journal)
         return payments
 
     def _init_payments(self, to_process, edit_mode=False):

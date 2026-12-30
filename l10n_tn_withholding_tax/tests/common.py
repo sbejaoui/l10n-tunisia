@@ -54,46 +54,34 @@ class WithholdingTaxTestCommon(AccountTestInvoicingCommon):
         setup_withholding_accounts(cls)
         cls.withholding_journal = cls.env["account.journal"].create(
             {
-                "name": "Test RS 1.5%",
+                "name": "Test RS",
                 "type": "bank",
-                "code": "TRS15",
+                "code": "TRS",
                 "is_withholding_tax_journal": True,
-                "withholding_tax_rate": 0.015,
             }
         )
-        cls.other_withholding_journal = cls.env["account.journal"].create(
+        cls.withholding_journal.inbound_payment_method_line_ids.payment_account_id = (
+            cls.tax_receivable
+        )
+        cls.withholding_journal.outbound_payment_method_line_ids.payment_account_id = (
+            cls.tax_payable
+        )
+        cls.withholding_type, cls.other_withholding_type = cls.env[
+            "l10n.tn.withholding.type"
+        ].create(
+            [
+                {"name": "Test RS 1.5%", "rate": 0.015},
+                {"name": "Test RS 5%", "rate": 0.05},
+            ]
+        )
+        cls.unruled_product = cls.env["product.product"].create(
             {
-                "name": "Test RS 5%",
-                "type": "bank",
-                "code": "TRS5",
-                "is_withholding_tax_journal": True,
-                "withholding_tax_rate": 0.05,
+                "name": "Product without withholding rule",
+                "lst_price": 1000,
+                "standard_price": 800,
+                "taxes_id": [Command.set(cls.product_a.taxes_id.ids)],
+                "supplier_taxes_id": [Command.set(cls.product_a.supplier_taxes_id.ids)],
             }
-        )
-        cls.inbound_withholding_journal = cls.withholding_journal.copy(
-            {
-                "name": "Test Incoming RS 1.5%",
-                "code": "TIR15",
-            }
-        )
-        cls.other_inbound_withholding_journal = cls.other_withholding_journal.copy(
-            {
-                "name": "Test Incoming RS 5%",
-                "code": "TIR5",
-            }
-        )
-        for journal in cls.withholding_journal | cls.other_withholding_journal:
-            journal.outbound_payment_method_line_ids.payment_account_id = (
-                cls.tax_payable
-            )
-        for journal in (
-            cls.inbound_withholding_journal | cls.other_inbound_withholding_journal
-        ):
-            journal.inbound_payment_method_line_ids.payment_account_id = (
-                cls.tax_receivable
-            )
-        cls.unruled_product = cls.product_a.copy(
-            {"name": "Product without withholding rule"}
         )
         cls.withholding_rule = cls.env["l10n.tn.withholding.rule"].create(
             {
@@ -101,13 +89,12 @@ class WithholdingTaxTestCommon(AccountTestInvoicingCommon):
                 "description": "Test withholding rule",
                 "amount": 0,
                 "move_type": "in_invoice",
-                "withholding_journal_id": cls.withholding_journal.id,
+                "withholding_type_id": cls.withholding_type.id,
             }
         )
         cls.inbound_withholding_rule = cls.withholding_rule.copy(
             {
                 "move_type": "out_invoice",
-                "withholding_journal_id": cls.inbound_withholding_journal.id,
             }
         )
 

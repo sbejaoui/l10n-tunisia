@@ -5,7 +5,6 @@ from lxml import etree
 
 from odoo import Command
 from odoo.exceptions import ValidationError
-from odoo.tests import Form
 from odoo.tests.common import tagged
 
 from .common import WithholdingTaxTestCommon
@@ -24,21 +23,12 @@ class TestWithholdingJournalConfiguration(WithholdingTaxTestCommon):
             self.assertNotIn("is_withholding_tax_journal", page.get("invisible", ""))
             self.assertTrue(page.xpath(".//field[@name='payment_account_id']"))
 
-    def test_new_withholding_journal_uses_standard_method_accounts(self):
-        with Form(self.env["account.journal"]) as form:
-            form.name = "Shared withholding setup"
-            form.type = "bank"
-            form.code = "RSNEW"
-            form.is_withholding_tax_journal = True
-            form.withholding_tax_rate = 0.015
-        journal = form.record
-        journal.inbound_payment_method_line_ids.payment_account_id = self.tax_receivable
-        journal.outbound_payment_method_line_ids.payment_account_id = self.tax_payable
+    def test_withholding_journal_uses_standard_method_accounts(self):
         for direction, account in (
             ("inbound", self.tax_receivable),
             ("outbound", self.tax_payable),
         ):
-            payment = self._create_payment(journal=journal, payment_type=direction)
+            payment = self._create_payment(payment_type=direction)
             payment.action_post()
             self.assertEqual(payment.outstanding_account_id, account)
             fiscal_line = payment.move_id.line_ids.filtered(
@@ -46,8 +36,55 @@ class TestWithholdingJournalConfiguration(WithholdingTaxTestCommon):
             )
             self.assertEqual(fiscal_line.balance, 30 if direction == "inbound" else -30)
 
+    def test_type_accounts_take_priority_over_method_accounts(self):
+        receivable = self.tax_receivable.copy({"code": "991511"})
+        payable = self.tax_payable.copy({"code": "991512"})
+        self.withholding_type.write(
+            {"inbound_account_id": receivable.id, "outbound_account_id": payable.id}
+        )
+        for direction, account in (("inbound", receivable), ("outbound", payable)):
+            payment = self._create_payment(payment_type=direction)
+            payment.action_post()
+            self.assertEqual(payment.outstanding_account_id, account)
+            self.assertIn(account, payment.move_id.line_ids.account_id)
+
+        other = self._create_payment(withholding_type_id=self.other_withholding_type.id)
+        self.assertEqual(other.outstanding_account_id, self.tax_receivable)
+
+    def test_type_accounts_do_not_require_method_accounts(self):
+        methods = self.withholding_journal.inbound_payment_method_line_ids
+        methods.payment_account_id = False
+        self.withholding_type.inbound_account_id = self.tax_receivable
+        payment = self._create_payment()
+        payment.action_post()
+        self.assertEqual(payment.outstanding_account_id, self.tax_receivable)
+
+    def test_type_and_withholding_journal_go_together(self):
+        with (
+            self.assertRaisesRegex(ValidationError, "Select a withholding type"),
+            self.cr.savepoint(),
+        ):
+            self._create_payment(withholding_type_id=False)
+        with (
+            self.assertRaisesRegex(ValidationError, "requires the withholding"),
+            self.cr.savepoint(),
+        ):
+            self._create_payment(
+                journal=self.company_data["default_journal_bank"],
+                withholding_type_id=self.withholding_type.id,
+            )
+
+    def test_used_journal_must_remain_a_withholding_journal(self):
+        payment = self._create_payment()
+        with (
+            self.assertRaisesRegex(ValidationError, "must remain"),
+            self.cr.savepoint(),
+        ):
+            self.withholding_journal.is_withholding_tax_journal = False
+        self.assertTrue(payment.is_withholding_tax_payment)
+
     def _create_payment(self, journal=None, **values):
-        journal = journal or self.inbound_withholding_journal
+        journal = journal or self.withholding_journal
         inbound = values.get("payment_type", "inbound") == "inbound"
         method = (
             journal.inbound_payment_method_line_ids
@@ -62,52 +99,47 @@ class TestWithholdingJournalConfiguration(WithholdingTaxTestCommon):
                 "payment_type": "inbound" if inbound else "outbound",
                 "partner_type": "customer" if inbound else "supplier",
                 "amount": 30,
+                "withholding_type_id": (
+                    self.withholding_type.id
+                    if journal.is_withholding_tax_journal
+                    else False
+                ),
                 **values,
             }
         )
 
-    def test_journal_type_and_rate_are_checked_on_create_and_write(self):
-        for values, message in (
-            ({"type": "cash"}, "must be a bank journal"),
-            ({"withholding_tax_rate": -0.01}, "greater than 0"),
-            ({"withholding_tax_rate": 0}, "greater than 0"),
-            ({"withholding_tax_rate": 1.01}, "greater than 0"),
+    def test_journal_type_is_checked_on_create_and_write(self):
+        with (
+            self.assertRaisesRegex(ValidationError, "must be a bank journal"),
+            self.cr.savepoint(),
         ):
-            with self.subTest(values=values):
-                with (
-                    self.assertRaisesRegex(ValidationError, message),
-                    self.cr.savepoint(),
-                ):
-                    self.env["account.journal"].create(
-                        {
-                            "name": "Invalid withholding configuration",
-                            "code": "BADRS",
-                            "type": "bank",
-                            "is_withholding_tax_journal": True,
-                            "withholding_tax_rate": 0.015,
-                            **values,
-                        }
-                    )
-                with (
-                    self.assertRaisesRegex(ValidationError, message),
-                    self.cr.savepoint(),
-                ):
-                    self.inbound_withholding_journal.write(values)
-        self.inbound_withholding_journal.withholding_tax_rate = 1
-        self.assertEqual(self.inbound_withholding_journal.withholding_tax_rate, 1)
+            self.env["account.journal"].create(
+                {
+                    "name": "Invalid withholding configuration",
+                    "code": "BADRS",
+                    "type": "cash",
+                    "active": False,
+                    "is_withholding_tax_journal": True,
+                }
+            )
+        with (
+            self.assertRaisesRegex(ValidationError, "must be a bank journal"),
+            self.cr.savepoint(),
+        ):
+            self.withholding_journal.type = "cash"
 
     def test_method_account_must_use_an_allowed_fiscal_type(self):
         for journal, invalid_account in (
             (
-                self.inbound_withholding_journal,
+                self.withholding_journal,
                 self.partner_a.property_account_receivable_id,
             ),
             (self.withholding_journal, self.company_data["default_account_expense"]),
             (
-                self.inbound_withholding_journal,
+                self.withholding_journal,
                 self.company_data["default_journal_bank"].default_account_id,
             ),
-            (self.inbound_withholding_journal, self.env.company.transfer_account_id),
+            (self.withholding_journal, self.env.company.transfer_account_id),
         ):
             with self.subTest(journal=journal.name, account=invalid_account.name):
                 method = journal.inbound_payment_method_line_ids[:1]
@@ -128,7 +160,7 @@ class TestWithholdingJournalConfiguration(WithholdingTaxTestCommon):
                 "company_ids": [Command.set(other_company.ids)],
             }
         )
-        method = self.inbound_withholding_journal.inbound_payment_method_line_ids[:1]
+        method = self.withholding_journal.inbound_payment_method_line_ids[:1]
         with self.assertRaises(ValidationError), self.cr.savepoint():
             method.payment_account_id = account
 
@@ -137,7 +169,7 @@ class TestWithholdingJournalConfiguration(WithholdingTaxTestCommon):
             self.assertRaisesRegex(ValidationError, "fiscal account"),
             self.cr.savepoint(),
         ):
-            self.inbound_withholding_journal.default_account_id = self.tax_receivable
+            self.withholding_journal.default_account_id = self.tax_receivable
 
     def test_fiscal_account_currency_must_match_the_payment(self):
         currency = self.env.ref("base.EUR")
@@ -151,11 +183,11 @@ class TestWithholdingJournalConfiguration(WithholdingTaxTestCommon):
             self._create_payment()
 
     def test_missing_account_blocks_direct_and_wizard_payments(self):
-        methods = self.inbound_withholding_journal.inbound_payment_method_line_ids
+        methods = self.withholding_journal.inbound_payment_method_line_ids
         methods.payment_account_id = False
         invoice = self._create_move(self.product_a, 2000, move_type="out_invoice")
         wizard = self._create_payment_wizard(invoice)
-        wizard.journal_id = self.inbound_withholding_journal
+        wizard.journal_id = self.withholding_journal
         with (
             self.assertRaisesRegex(ValidationError, "fiscal account"),
             self.cr.savepoint(),
@@ -184,7 +216,8 @@ class TestWithholdingJournalConfiguration(WithholdingTaxTestCommon):
             .with_context(force_payment_move=True)
             .create(
                 {
-                    "journal_id": self.inbound_withholding_journal.id,
+                    "journal_id": self.withholding_journal.id,
+                    "withholding_type_id": self.withholding_type.id,
                     "partner_id": self.partner_a.id,
                     "payment_type": "inbound",
                     "partner_type": "customer",
@@ -240,8 +273,8 @@ class TestWithholdingJournalConfiguration(WithholdingTaxTestCommon):
         self.assertFalse(payment.move_id)
 
     def test_valid_configuration_and_ordinary_journals_remain_editable(self):
-        self.inbound_withholding_journal.withholding_tax_rate = 0.02
-        method = self.inbound_withholding_journal.inbound_payment_method_line_ids[:1]
+        self.withholding_type.rate = 0.02
+        method = self.withholding_journal.inbound_payment_method_line_ids[:1]
         replacement = self.tax_receivable.copy({"code": "991503"})
         method.payment_account_id = replacement
         payment = self._create_payment()
@@ -249,14 +282,12 @@ class TestWithholdingJournalConfiguration(WithholdingTaxTestCommon):
         self.assertEqual(payment.outstanding_account_id, replacement)
 
         journal = self.company_data["default_journal_bank"]
-        journal.withholding_tax_rate = 0
         journal.inbound_payment_method_line_ids.payment_account_id = (
             journal.default_account_id
         )
         ordinary_payment = self._create_payment(journal=journal)
         ordinary_payment.action_post()
         self.assertEqual(ordinary_payment.move_id.state, "posted")
-        journal.withholding_tax_rate = 0.25
         ordinary_payment.payment_method_line_id.payment_account_id = False
 
     def test_used_journal_changes_apply_to_future_payments_only(self):
@@ -265,7 +296,7 @@ class TestWithholdingJournalConfiguration(WithholdingTaxTestCommon):
         before = first.move_id.line_ids.read(
             ["account_id", "debit", "credit", "amount_currency"], load=None
         )
-        first.journal_id.withholding_tax_rate = 0.02
+        first.withholding_type_id.rate = 0.02
         replacement = self.tax_receivable.copy({"code": "991505"})
         first.payment_method_line_id.payment_account_id = replacement
 
@@ -279,6 +310,8 @@ class TestWithholdingJournalConfiguration(WithholdingTaxTestCommon):
             before,
         )
         self.assertEqual(second.outstanding_account_id, replacement)
+        self.assertEqual(first.withholding_rate, 0.015)
+        self.assertEqual(second.withholding_rate, 0.02)
         fiscal_line = second.move_id.line_ids.filtered(
             lambda line: line.account_id == replacement
         )

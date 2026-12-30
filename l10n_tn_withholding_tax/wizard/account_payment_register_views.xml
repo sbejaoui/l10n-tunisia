@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Sobware
+     License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl). -->
 <odoo>
     <record id="view_account_payment_register_withholding_tax_alert" model="ir.ui.view">
-        <field name="name">account.payment.register.withholding.tax.alert</field>
         <field name="model">account.payment.register</field>
         <field name="inherit_id" ref="account.view_account_payment_register_form" />
         <field name="arch" type="xml">
@@ -38,13 +39,8 @@
                             force_save="1"
                         />
                         <field
-                            name="available_withholding_journal_ids"
-                            column_invisible="1"
-                        />
-                        <field
-                            name="withholding_journal_ids"
-                            widget="many2many_tags"
-                            options="{'no_create': True}"
+                            name="withholding_type_id"
+                            options="{'no_create': True, 'no_open': True}"
                         />
                         <field name="withholding_amount" sum="Total Withholding" />
                         <field name="cash_amount" sum="Total Cash" />
@@ -71,10 +67,34 @@
                 <div
                     class="alert alert-warning"
                     role="alert"
+                    invisible="withholding_tax_applicable or not withholding_type_ambiguous"
+                >
+                    <field name="withholding_config_message" readonly="1" nolabel="1" />
+                </div>
+                <div
+                    class="text-muted mb-2"
+                    invisible="withholding_type_ambiguous or not withholding_config_message"
+                >
+                    <field name="withholding_config_message" readonly="1" nolabel="1" />
+                </div>
+                <div
+                    class="alert alert-warning"
+                    role="alert"
                     invisible="not multiple_bills_alert"
                 >
                     <field name="multiple_bills_alert" readonly="1" nolabel="1" />
                 </div>
+            </xpath>
+            <xpath
+                expr="//group[@name='group1']/field[@name='journal_id']"
+                position="after"
+            >
+                <field
+                    name="withholding_type_id"
+                    invisible="not withholding_journal_selected or has_multiple_bills"
+                    required="withholding_journal_selected and not has_multiple_bills"
+                    options="{'no_create': True, 'no_open': True}"
+                />
             </xpath>
             <xpath expr="//field[@name='group_payment']" position="attributes">
                 <attribute name="readonly">withholding_tax_applicable</attribute>

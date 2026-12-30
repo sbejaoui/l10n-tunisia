@@ -14,36 +14,22 @@ class TestAccountMove(AccountTestInvoicingCommon):
         super().setUpClass()
         setup_tunisian_parties(cls)
         setup_withholding_accounts(cls)
-        cls.test_journal1 = cls.env["account.journal"].create(
+        cls.test_journal = cls.env["account.journal"].create(
             {
-                "name": "RS 1.5%",
+                "name": "RS",
                 "type": "bank",
-                "code": "RS15",
+                "code": "RS",
                 "is_withholding_tax_journal": True,
-                "withholding_tax_rate": 0.015,
             }
         )
-        cls.test_journal2 = cls.env["account.journal"].create(
-            {
-                "name": "RS 5%",
-                "type": "bank",
-                "code": "RS5",
-                "is_withholding_tax_journal": True,
-                "withholding_tax_rate": 0.05,
-            }
-        )
-        cls.inbound_journal = cls.test_journal1.copy(
-            {
-                "name": "Incoming RS 1.5%",
-                "code": "IRS15",
-            }
-        )
-        for journal in cls.test_journal1 | cls.test_journal2:
-            journal.outbound_payment_method_line_ids.payment_account_id = (
-                cls.tax_payable
-            )
-        cls.inbound_journal.inbound_payment_method_line_ids.payment_account_id = (
+        cls.test_journal.inbound_payment_method_line_ids.payment_account_id = (
             cls.tax_receivable
+        )
+        cls.test_journal.outbound_payment_method_line_ids.payment_account_id = (
+            cls.tax_payable
+        )
+        cls.test_type1, cls.test_type2 = cls.env["l10n.tn.withholding.type"].create(
+            [{"name": "RS 1.5%", "rate": 0.015}, {"name": "RS 5%", "rate": 0.05}]
         )
         cls.test_withholding_rule = cls.env["l10n.tn.withholding.rule"].create(
             {
@@ -51,7 +37,7 @@ class TestAccountMove(AccountTestInvoicingCommon):
                 "description": "Test Withholding Rule",
                 "amount": 0,
                 "move_type": "in_invoice",
-                "withholding_journal_id": cls.test_journal1.id,
+                "withholding_type_id": cls.test_type1.id,
             }
         )
         cls.test_withholding_rule2 = cls.env["l10n.tn.withholding.rule"].create(
@@ -60,15 +46,10 @@ class TestAccountMove(AccountTestInvoicingCommon):
                 "description": "Test Withholding Rule 2",
                 "amount": 1000,
                 "move_type": "in_invoice",
-                "withholding_journal_id": cls.test_journal2.id,
+                "withholding_type_id": cls.test_type2.id,
             }
         )
-        cls.test_withholding_rule.copy(
-            {
-                "move_type": "out_invoice",
-                "withholding_journal_id": cls.inbound_journal.id,
-            }
-        )
+        cls.test_withholding_rule.copy({"move_type": "out_invoice"})
 
     def _create_bill(self, move_type="in_invoice"):
         return self.env["account.move"].create(
@@ -94,7 +75,7 @@ class TestAccountMove(AccountTestInvoicingCommon):
         applicable_rules = self.test_withholding_rule._get_applicable_rules(bill)
         self.assertIn(self.test_withholding_rule, applicable_rules)
         withholding_amount = self.test_withholding_rule._get_withholding_amount(bill)
-        expected_amount = bill.amount_total * self.test_journal1.withholding_tax_rate
+        expected_amount = bill.amount_total * self.test_type1.rate
         self.assertEqual(withholding_amount, expected_amount)
 
     def test_invoice_report_lists_withholding_before_other_payments(self):
@@ -103,7 +84,7 @@ class TestAccountMove(AccountTestInvoicingCommon):
         self.assertEqual(bill._get_withholding_invoice_report_payments(), [])
         bank = self.company_data["default_journal_bank"]
         registered_payments = self.env["account.payment"]
-        for journal, amount in ((bank, 500), (bank, 250), (self.inbound_journal, 30)):
+        for journal, amount in ((bank, 500), (bank, 250), (self.test_journal, 30)):
             wizard = (
                 self.env["account.payment.register"]
                 .with_context(active_model="account.move", active_ids=bill.ids)
@@ -121,7 +102,9 @@ class TestAccountMove(AccountTestInvoicingCommon):
         withholding = registered_payments.filtered("is_withholding_tax_payment")
         self.assertEqual(report_payments[0]["account_payment_id"], withholding.id)
         self.assertEqual(report_payments[0]["amount"], 30)
-        self.assertEqual(report_payments[0]["journal_name"], self.inbound_journal.name)
+        self.assertEqual(
+            report_payments[0]["withholding_type_name"], self.test_type1.name
+        )
         self.assertTrue(report_payments[0]["is_withholding_tax_payment"])
         self.assertEqual(
             [item["account_payment_id"] for item in report_payments[1:]],
@@ -171,18 +154,13 @@ class TestAccountMove(AccountTestInvoicingCommon):
 
         self.assertTrue(wizard.withholding_tax_alert)
         self.assertIn(self.product_a.display_name, wizard.withholding_tax_alert)
-        self.assertIn(self.test_journal1.name, wizard.withholding_tax_alert)
-        self.assertNotIn(self.test_journal2.name, wizard.withholding_tax_alert)
+        self.assertIn(self.test_type1.name, wizard.withholding_tax_alert)
+        self.assertNotIn(self.test_type2.name, wizard.withholding_tax_alert)
 
     def test_switch_from_withholding_to_bank_journal(self):
         bank = self.company_data["default_journal_bank"]
         for move_type in ("in_invoice", "out_invoice"):
             with self.subTest(move_type=move_type):
-                journal = (
-                    self.test_journal1
-                    if move_type == "in_invoice"
-                    else self.inbound_journal
-                )
                 bill = self._create_bill(move_type)
                 bill.action_post()
                 wizard = (
@@ -192,7 +170,7 @@ class TestAccountMove(AccountTestInvoicingCommon):
                 )
 
                 with Form(wizard) as form:
-                    form.journal_id = journal
+                    form.journal_id = self.test_journal
                     self.assertAlmostEqual(form.amount, bill.amount_total * 0.015)
                     form.amount = 10
                     form.journal_id = bank
@@ -214,7 +192,7 @@ class TestAccountMove(AccountTestInvoicingCommon):
 
         wizard = wizard_model.create({})
         with Form(wizard) as form:
-            form.journal_id = self.test_journal1
+            form.journal_id = self.test_journal
             form.journal_id = bank
             self.assertAlmostEqual(form.amount, bill.amount_residual)
 
@@ -235,25 +213,3 @@ class TestAccountMove(AccountTestInvoicingCommon):
             form.amount = 500
             form.journal_id = another_bank
             self.assertEqual(form.amount, 500)
-
-    # def test_already_paid_withholding_tax(self):
-    #     bill = self._create_bill()
-    #     bill.action_post()
-
-    #     wizard = (
-    #         self.env["account.payment.register"]
-    #         .with_context(
-    #             active_model="account.move",
-    #             active_ids=[bill.id],
-    #         )
-    #         .create({"journal_id": self.test_journal1.id})
-    #     )
-
-    #     wizard2 = (
-    #         self.env["account.payment.register"]
-    #         .with_context(
-    #             active_model="account.move",
-    #             active_ids=[bill.id],
-    #         )
-    #         .create({"journal_id": self.test_journal1.id})
-    #     )

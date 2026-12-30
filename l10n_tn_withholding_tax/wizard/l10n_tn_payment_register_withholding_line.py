@@ -17,17 +17,15 @@ class L10nTnPaymentRegisterWithholdingLine(models.TransientModel):
     invoice_id = fields.Many2one("account.move", required=True, readonly=True)
     currency_id = fields.Many2one(related="invoice_id.currency_id")
     invoice_balance = fields.Monetary(string="Remaining Balance", readonly=True)
-    available_withholding_journal_ids = fields.Many2many(
-        "account.journal",
-        compute="_compute_available_withholding_journal_ids",
+    available_withholding_type_ids = fields.Many2many(
+        "l10n.tn.withholding.type",
+        compute="_compute_available_withholding_type_ids",
     )
-    withholding_journal_ids = fields.Many2many(
-        "account.journal",
-        "account_payment_withholding_allocation_journal_rel",
-        "allocation_id",
-        "journal_id",
-        string="Withholding Taxes",
-        domain="[('id', 'in', available_withholding_journal_ids)]",
+    withholding_type_id = fields.Many2one(
+        "l10n.tn.withholding.type",
+        domain="[('id', 'in', available_withholding_type_ids)]",
+        help="If the expected rate is not listed, review the withholding types "
+        "and rules in the configuration.",
     )
     withholding_amount = fields.Monetary(compute="_compute_withholding_amount")
     cash_amount = fields.Monetary(
@@ -38,6 +36,7 @@ class L10nTnPaymentRegisterWithholdingLine(models.TransientModel):
     )
 
     @api.depends(
+        "wizard_id.line_ids",
         "invoice_id",
         "invoice_id.l10n_tn_is_domestic_transaction",
         "invoice_id.line_ids.matched_debit_ids",
@@ -48,34 +47,25 @@ class L10nTnPaymentRegisterWithholdingLine(models.TransientModel):
         "invoice_id.invoice_line_ids.product_id",
         "invoice_id.matched_payment_ids.state",
     )
-    def _compute_available_withholding_journal_ids(self):
-        rules = self.env["l10n.tn.withholding.rule"]
-        for line in self:
-            line.available_withholding_journal_ids = rules._get_applicable_rules(
-                line.invoice_id
-            ).withholding_journal_id
-
-    def _get_withholding_amounts(self):
-        self.ensure_one()
-        return [
-            (
-                journal,
-                self.currency_id.round(
-                    self.invoice_id.amount_total * journal.withholding_tax_rate
-                ),
-            )
-            for journal in self.withholding_journal_ids
-        ]
+    def _compute_available_withholding_type_ids(self):
+        for wizard, lines in self.grouped("wizard_id").items():
+            types_by_bill = wizard._get_withholding_types_by_bill() if wizard else {}
+            for line in lines:
+                line.available_withholding_type_ids = types_by_bill.get(
+                    line.invoice_id._origin, False
+                )
 
     @api.depends(
-        "withholding_journal_ids.withholding_tax_rate",
+        "withholding_type_id.rate",
         "invoice_id.amount_total",
         "currency_id",
     )
     def _compute_withholding_amount(self):
         for line in self:
-            line.withholding_amount = sum(
-                amount for _journal, amount in line._get_withholding_amounts()
+            line.withholding_amount = (
+                line.withholding_type_id._get_withholding_amount(line.invoice_id)
+                if line.withholding_type_id
+                else 0
             )
 
     @api.depends("invoice_balance", "withholding_amount")

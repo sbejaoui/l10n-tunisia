@@ -67,16 +67,18 @@ class TestWithholdingTaxModels(WithholdingTaxTestCommon):
                     "type": "bank",
                     "company_id": other_company.id,
                     "is_withholding_tax_journal": True,
-                    "withholding_tax_rate": 0.01,
                 }
             )
         )
+        other_type = self.env["l10n.tn.withholding.type"].create(
+            {"name": "Other RS", "rate": 0.01, "company_id": other_company.id}
+        )
         self.env["l10n.tn.withholding.rule"].with_company(other_company).create(
             [
-                {"withholding_journal_id": other_journal.id},
+                {"withholding_type_id": other_type.id},
                 {
                     "product_id": [Command.set(self.product_a.ids)],
-                    "withholding_journal_id": other_journal.id,
+                    "withholding_type_id": other_type.id,
                 },
             ]
         )
@@ -94,13 +96,21 @@ class TestWithholdingTaxModels(WithholdingTaxTestCommon):
         self.assertIn(self.withholding_journal, wizard.available_journal_ids)
         self.assertNotIn(other_journal, wizard.available_journal_ids)
 
-    # Purpose: a journal must retain its withholding flag and rate.
-    def test_withholding_journal_configuration(self):
-        self.assertTrue(self.withholding_journal.is_withholding_tax_journal)
-        self.assertEqual(self.withholding_journal.withholding_tax_rate, 0.015)
-        self.assertFalse(
-            self.company_data["default_journal_bank"].is_withholding_tax_journal
-        )
+    def test_only_one_active_withholding_journal_per_company(self):
+        values = {
+            "name": "Second RS",
+            "code": "RS2",
+            "type": "bank",
+            "is_withholding_tax_journal": True,
+        }
+        with (
+            self.assertRaisesRegex(ValidationError, "Only one active"),
+            self.cr.savepoint(),
+        ):
+            self.env["account.journal"].create({**values})
+        archived = self.env["account.journal"].create({**values, "active": False})
+        with self.assertRaisesRegex(ValidationError, "Only one active"):
+            archived.active = True
 
     # Purpose: a negative minimum amount must be rejected when a rule is saved.
     def test_rule_rejects_negative_minimum_amount(self):
@@ -167,11 +177,11 @@ class TestWithholdingTaxModels(WithholdingTaxTestCommon):
 
         self.assertAlmostEqual(
             amount,
-            bill.amount_total * self.withholding_journal.withholding_tax_rate,
+            bill.amount_total * self.withholding_type.rate,
         )
         self.assertAlmostEqual(net_amount, bill.amount_total - amount)
         self.assertIn(self.product_a.display_name, message)
-        self.assertIn(self.withholding_journal.name, message)
+        self.assertIn(self.withholding_type.name, message)
         self.assertIn(
             formatLang(self.env, amount, currency_obj=bill.currency_id), message
         )
@@ -191,7 +201,7 @@ class TestWithholdingTaxModels(WithholdingTaxTestCommon):
                 "description": "RS 5% above 1,000 TND",
                 "amount": 1000,
                 "move_type": "in_invoice",
-                "withholding_journal_id": self.other_withholding_journal.id,
+                "withholding_type_id": self.other_withholding_type.id,
             }
         )
         bill = self._create_move(self.product_a, 2000)
@@ -205,7 +215,7 @@ class TestWithholdingTaxModels(WithholdingTaxTestCommon):
         lower_threshold_rule = self.withholding_rule.copy(
             {
                 "amount": 0,
-                "withholding_journal_id": self.other_withholding_journal.id,
+                "withholding_type_id": self.other_withholding_type.id,
             }
         )
         bill = self._create_move(self.product_a, 2000)
@@ -216,10 +226,70 @@ class TestWithholdingTaxModels(WithholdingTaxTestCommon):
 
     def test_equal_threshold_product_rules_keep_id_priority(self):
         later = self.withholding_rule.copy(
-            {"withholding_journal_id": self.other_withholding_journal.id}
+            {"withholding_type_id": self.other_withholding_type.id}
         )
         bill = self._create_move(self.product_a, 2000)
         self.assertGreater(later.id, self.withholding_rule.id)
         self.assertEqual(
             self.withholding_rule._get_applicable_rules(bill), self.withholding_rule
         )
+
+    def test_product_rule_replaces_general_rule(self):
+        general = self.env["l10n.tn.withholding.rule"].create(
+            {"amount": 1000, "withholding_type_id": self.other_withholding_type.id}
+        )
+        rent = self._create_move(self.product_a, 1500)
+        goods = self._create_move(self.unruled_product, 1500)
+        mixed = self._create_move(self.product_a, 1500)
+        mixed.button_draft()
+        mixed.invoice_line_ids = [
+            Command.create({"product_id": self.unruled_product.id, "price_unit": 1500})
+        ]
+        mixed.action_post()
+
+        self.assertEqual(general._get_applicable_rules(rent), self.withholding_rule)
+        self.assertEqual(general._get_applicable_rules(goods), general)
+        self.assertEqual(general._get_applicable_rules(mixed), self.withholding_rule)
+
+    def test_general_rule_uses_highest_applicable_threshold(self):
+        low, high = self.env["l10n.tn.withholding.rule"].create(
+            [
+                {"amount": 0, "withholding_type_id": self.withholding_type.id},
+                {"amount": 1000, "withholding_type_id": self.other_withholding_type.id},
+            ]
+        )
+        self.assertEqual(
+            low._get_applicable_rules(self._create_move(self.unruled_product, 100)), low
+        )
+        self.assertEqual(
+            low._get_applicable_rules(self._create_move(self.unruled_product, 2000)),
+            high,
+        )
+
+    def test_archived_type_is_not_applicable(self):
+        bill = self._create_move(self.product_a, 2000)
+        self.withholding_type.active = False
+        self.assertFalse(bill._get_applicable_withholding_types())
+
+    def test_type_rate_is_checked(self):
+        for rate in (-0.01, 0, 1.01):
+            with (
+                self.subTest(rate=rate),
+                self.assertRaisesRegex(ValidationError, "greater than 0"),
+                self.cr.savepoint(),
+            ):
+                self.withholding_type.rate = rate
+        self.withholding_type.rate = 1
+
+    def test_type_accounts_must_be_fiscal_accounts(self):
+        for account in (
+            self.partner_a.property_account_receivable_id,
+            self.company_data["default_account_expense"],
+            self.env.company.transfer_account_id,
+        ):
+            with (
+                self.subTest(account=account.name),
+                self.assertRaisesRegex(ValidationError, "fiscal account"),
+                self.cr.savepoint(),
+            ):
+                self.withholding_type.inbound_account_id = account

@@ -11,22 +11,55 @@ class AccountJournal(models.Model):
     is_withholding_tax_journal = fields.Boolean(
         string="Journal includes Withholding Tax",
     )
-    withholding_tax_rate = fields.Float(string="Rate")
 
-    @api.constrains("is_withholding_tax_journal", "type", "withholding_tax_rate")
+    @api.model
+    def _get_withholding_journal(self, company):
+        return self.search(
+            [
+                ("company_id", "=", company.id),
+                ("is_withholding_tax_journal", "=", True),
+            ],
+            limit=1,
+        )
+
+    @api.constrains("is_withholding_tax_journal", "type", "active", "company_id")
     def _check_withholding_configuration(self):
         for journal in self.filtered("is_withholding_tax_journal"):
             if journal.type != "bank":
                 raise ValidationError(
                     self.env._("A withholding tax journal must be a bank journal.")
                 )
-            if not 0 < journal.withholding_tax_rate <= 1:
+            if journal.active and self.search_count(
+                [
+                    ("id", "!=", journal.id),
+                    ("company_id", "=", journal.company_id.id),
+                    ("is_withholding_tax_journal", "=", True),
+                ],
+                limit=1,
+            ):
                 raise ValidationError(
                     self.env._(
-                        "The withholding rate must be greater than 0 "
-                        "and at most 1 (1 = 100%)."
+                        "Only one active withholding tax journal is allowed per "
+                        "company. Define the rates on the withholding types."
                     )
                 )
+
+    @api.constrains("is_withholding_tax_journal")
+    def _check_withholding_journal_in_use(self):
+        journals = self.filtered(lambda journal: not journal.is_withholding_tax_journal)
+        if journals and self.env["account.payment"].sudo().search_count(
+            [
+                ("journal_id", "in", journals.ids),
+                ("withholding_type_id", "!=", False),
+            ],
+            limit=1,
+        ):
+            raise ValidationError(
+                self.env._(
+                    "This journal already has withholding payments "
+                    "and must remain a withholding tax journal."
+                )
+            )
 
     def _check_withholding_account(self, account):
         self.ensure_one()

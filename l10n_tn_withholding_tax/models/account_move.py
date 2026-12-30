@@ -136,10 +136,11 @@ class AccountMove(models.Model):
             )
         )
 
-    def is_withholding_tax_rule_applied(self, rule):
-        self.ensure_one()
-        return rule.withholding_journal_id in (
-            self._get_reconciled_withholding_payments().journal_id
+    def _get_applicable_withholding_types(self):
+        return (
+            self.env["l10n.tn.withholding.rule"]
+            ._get_applicable_rules(self)
+            .withholding_type_id
         )
 
     def _is_withholding_tax_applicable(self):
@@ -149,7 +150,7 @@ class AccountMove(models.Model):
     def _get_withholding_invoice_report_payments(self):
         self.ensure_one()
         payments = (self.invoice_payments_widget or {}).get("content", [])
-        withholding_payment_ids = set(
+        withholding_payments = (
             self.env["account.payment"]
             .browse(
                 [
@@ -159,13 +160,19 @@ class AccountMove(models.Model):
                 ]
             )
             .filtered("is_withholding_tax_payment")
-            .ids
         )
+        withholding_names = {
+            payment.id: payment.withholding_type_id.name
+            for payment in withholding_payments
+        }
         report_payments = [
             dict(
                 payment,
                 is_withholding_tax_payment=(
-                    payment.get("account_payment_id") in withholding_payment_ids
+                    payment.get("account_payment_id") in withholding_names
+                ),
+                withholding_type_name=withholding_names.get(
+                    payment.get("account_payment_id")
                 ),
             )
             for payment in payments

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Sobware
+     License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl). -->
+<odoo>
+    <record id="menu_l10n_tn_withholding_type" model="ir.ui.menu">
+        <field name="name">Withholding Types</field>
+        <field name="parent_id" ref="account.account_account_menu" />
+        <field name="action" ref="action_l10n_tn_withholding_type" />
+        <field name="sequence">100</field>
+    </record>
+    <record id="menu_l10n_tn_withholding_rule" model="ir.ui.menu">
+        <field name="name">Withholding Rules</field>
+        <field name="parent_id" ref="account.account_account_menu" />
+        <field name="action" ref="action_l10n_tn_withholding_rule" />
+        <field name="sequence">101</field>
+    </record>
+    <record id="menu_withholding_payment_incoming" model="ir.ui.menu">
+        <field name="name">Incoming Withholding Payments</field>
+        <field name="parent_id" ref="account.menu_finance_receivables" />
+        <field name="action" ref="action_withholding_payment_incoming" />
+        <field name="sequence">25</field>
+        <field name="group_ids" eval="[(4, ref('account.group_account_invoice'))]" />
+    </record>
+    <record id="menu_withholding_payment_outgoing" model="ir.ui.menu">
+        <field name="name">Outgoing Withholding Payments</field>
+        <field name="parent_id" ref="account.menu_finance_payables" />
+        <field name="action" ref="action_withholding_payment_outgoing" />
+        <field name="sequence">25</field>
+        <field name="group_ids" eval="[(4, ref('account.group_account_invoice'))]" />
+    </record>
+</odoo>

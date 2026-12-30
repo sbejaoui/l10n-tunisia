@@ -33,27 +33,29 @@ Withholding Tax
 |badge1| |badge2| |badge3| |badge4| |badge5|
 
 This module adds Tunisian withholding tax (*retenue à la source*)
-handling on bill payments.
+handling on invoice and bill payments. Withholding is a means of
+payment, not a tax line: the invoice total never changes.
 
-It does **not** create any journal or rule of its own. Instead, it lets
-you flag bank journals as withholding tax journals, each with its own
-rate, and define **Withholding Rules** that link products to one of
-these journals, or apply based only on a minimum invoice total when no
-products are selected.
+It does **not** create any journal, type or rule of its own. You define:
 
-When you register a payment on a bill with an applicable rule, the
+- one **withholding tax journal** per company;
+- **withholding types**, each with its rate and, optionally, its own
+  accounts;
+- **withholding rules**, which select a type from the invoice products
+  or from a minimum payment total.
+
+When you register a payment on an invoice with an applicable rule, the
 payment wizard:
 
-- shows the applicable withholding taxes and the amount to withhold for
-  each one;
-- hides the withholding tax journals that do not apply to the bill;
-- fills in the withholding amount when you select one of the applicable
-  journals.
+- shows the applicable withholding type and the amount to withhold;
+- registers the net payment and the withholding payment together, or the
+  withholding payment alone;
+- points to the configuration when no rate, or several rates, are found.
 
-The withholding amount is computed on the bill total, taxes included,
-and is recorded as a payment in the withholding tax journal. Once a
-withholding tax has been paid on a bill, it is no longer proposed for
-that bill.
+The withholding amount is computed on the invoice total, taxes and stamp
+duty included, even after a partial payment or a credit note. An invoice
+carries at most one active withholding: once registered, none is
+proposed any longer.
 
 **Table of contents**
 
@@ -69,56 +71,60 @@ Payment** (``l10n_account_withholding_tax``).
 Configuration
 =============
 
-This module does not create any journal or rule. You set them up in two
-steps.
+This module does not create any journal, type or rule. You set them up
+in three steps.
 
-**Withholding tax journals**
+**Withholding tax journal**
 
 1. Go to *Accounting > Configuration > Journals*.
-2. Create (or open) a journal of type **Bank** for the withholding rate.
-   The same journal may serve customer and supplier withholding.
+2. Create (or open) a journal of type **Bank**. A company has only one
+   active withholding tax journal, for all rates, customers and
+   suppliers.
 3. Tick **Withholding tax journal**, next to the journal type.
-4. In **Withholding Tax**, enter the rate as a percentage, for example
-   ``1.5`` for 1.5%.
-5. Configure fiscal accounts on the payment methods in Odoo's standard
+4. Configure fiscal accounts on the payment methods in Odoo's standard
    **Incoming Payments** and **Outgoing Payments** tabs. Incoming
    payments use the customer withholding account; outgoing payments use
-   the supplier withholding account. There is no additional account
-   field on the journal.
+   the supplier withholding account.
 
-Separate journals for customer and supplier withholding are optional.
-Use the rule's **Document Type** to restrict a rule to customer invoices
-or vendor bills.
+**Withholding types**
+
+1. Go to *Accounting > Configuration > Withholding Types*.
+2. Create one type per withholding, for example *Rent 10%*, and enter
+   the rate as a percentage, for example ``1.5`` for 1.5%.
+3. Optionally set a **Customer Withholding Account** and a **Vendor
+   Withholding Account** to follow this type separately. When empty, the
+   accounts of the withholding tax journal are used.
 
 **Withholding rules**
 
 1. Go to *Accounting > Configuration > Withholding Rules*.
 2. Create a rule and fill in:
 
-   - **Article**: the products the rule applies to. Leave empty to apply
-     the rule to any invoice meeting the minimum amount.
+   - **Article**: the products the rule applies to. Leave empty for a
+     general rule, applied to any other invoice meeting the minimum
+     amount.
    - **Description**: a short explanation of the rule.
-   - **Document Type**: **Customer Invoice** (``out_invoice``) or
-     **Vendor Bill** (``in_invoice``). Leave empty to apply to both. The
-     same journal may be used by rules for either document type.
-   - **Amount**: the minimum bill total (taxes included) from which the
-     withholding applies. The threshold is inclusive. Use 0 for no
-     minimum. This amount cannot be negative.
-   - **Withholding Tax Journal**: the journal holding the rate to apply.
-     Only journals with **Journal includes Withholding Tax** ticked can
-     be selected.
+   - **Document Type**: **Customer Invoice** or **Vendor Bill**. Leave
+     empty to apply to both.
+   - **Minimum Amount**: the minimum **payment** total (taxes included)
+     from which the withholding applies. It is compared with the total
+     of the invoices of the same partner paid together that the rule
+     covers: two bills of 700 paid together reach a minimum of 1,000.
+     The threshold is inclusive. Use 0 for no minimum. This amount
+     cannot be negative.
+   - **Withholding Type**: the type to apply.
 
-Product rules are filtered by company, document type and minimum amount
-before selecting the highest applicable threshold (then the lowest rule
-ID in case of a tie). Rules without products follow the same
-compatibility checks. Alerts, available journals and invoice allocation
-proposals use this selection.
+A rule with products **replaces** the general rules: a rent of 1,500 is
+only subject to the rent type, even when a general rule applies from
+1,000. For each product, and among general rules, the highest applicable
+threshold is used (then the lowest rule ID in case of a tie). If the
+products of an invoice lead to several types, the user chooses one when
+registering the payment.
 
 **Accounting reference**
 
-Use Odoo's standard outstanding receipt/payment account on each payment
-method. A shared journal can use different accounts for incoming and
-outgoing payments:
+Use the accounts of the withholding type or, when empty, Odoo's standard
+outstanding receipt/payment account on each payment method:
 
 - **Customer invoice** (inbound payment method): example tax account
   434100, withholding suffered. Entry: debit tax receivable, credit the
@@ -140,35 +146,33 @@ types still affect financial report classification; accepting an account
 does not verify or correct its presentation in those reports.
 
 The journal's default bank account is not the tax account: withholding
-must use its selected payment method's fiscal account, for the actual
-payment direction.
+must use the fiscal account of its type or payment method, for the
+actual payment direction.
 
-A withholding journal must have type **Bank** and a valid rate. A
-configured payment method account must be active, available to the
-journal's company and of type Current Assets or Current Liabilities. It
-must differ from the journal's default bank account and the company's
-transfer account. A forced account currency must also match the payment
-currency.
+A withholding journal must have type **Bank**. A configured fiscal
+account must be active, available to the journal's company and of type
+Current Assets or Current Liabilities. It must differ from the journal's
+default bank account and the company's transfer account. A forced
+account currency must also match the payment currency.
 
 The rate is stored as a fraction: ``0 < rate <= 1``, where ``0.015``
-means 1.5% and ``1`` means 100%. The journal form displays and accepts
+means 1.5% and ``1`` means 100%. The type form displays and accepts
 percentages.
 
 You may save a journal while its payment method account is still empty,
 to finish configuration afterward. Creating or posting a withholding
-payment requires an explicit fiscal account on the selected method.
-Direct ORM calls and forced journal entry generation follow the same
-rule; the payment's actual account and generated entry must match that
-configured account. Withholding payments cannot fall back to a normal
-outstanding or transfer account. Regular bank/cash payments keep Odoo's
-standard behavior.
+payment requires an explicit fiscal account on the type or the selected
+method. Direct ORM calls and forced journal entry generation follow the
+same rule; the payment's actual account and generated entry must match
+that configured account. Withholding payments cannot fall back to a
+normal outstanding or transfer account. Regular bank/cash payments keep
+Odoo's standard behavior.
 
-Configuration remains editable as long as it is valid. The module does
-not freeze the journal or its accounts after a payment has been posted.
-Changing the rate or payment method account affects future payments
-without rewriting existing journal entries. Changing a journal's
-withholding flag also changes the withholding classification of payments
-linked to that journal.
+Each withholding payment stores its type, its rate and its base.
+Changing the rate or the accounts of a type affects future payments
+only, without rewriting existing payments or journal entries. A journal
+that already has withholding payments must remain a withholding tax
+journal.
 
 For a gross invoice of 2,000 and a withholding of 30, register a
 withholding payment of 30 and a bank payment of 1,970. Reconcile both
@@ -244,24 +248,23 @@ document ineligible. Withholding journals and alerts are not offered for
 ineligible documents. Direct payment creation and confirmation enforce
 the same country restriction.
 
-One receipt for several invoices
---------------------------------
+Net payment and withholding together
+------------------------------------
 
-Select several invoices for the same customer and click **Pay**. Enable
-**Withholding Tax Applicable**, then choose **Keep Unpaid** or
-**Register Withholding Payment**.
+Open an invoice, or select several invoices for the same partner, and
+click **Pay**. Enable **Withholding Tax Applicable**, then choose **Keep
+Unpaid** or **Register Withholding Payment**.
 
-The checkbox is shown only when several invoices are selected and at
-least one has an applicable withholding rule. It is hidden when none of
-the selected invoices meets the Tunisia country restriction or matches a
-withholding rule.
+The checkbox is shown only when at least one invoice has an applicable
+withholding rule. It is hidden when none of the selected invoices meets
+the Tunisia country restriction or matches a withholding rule.
 
 The allocation table shows each invoice's remaining balance, applicable
-withholding journals, calculated withholding amount, and cash
-allocation. Different invoices can use different journals or several
-journals. Edit the selected journals and cash allocations as needed;
-withholding amounts are calculated from each journal's rate and the
-invoice's original total, rounded per journal in the invoice currency.
+withholding type, calculated withholding amount, and cash allocation.
+Different invoices can use different types, with one type per invoice.
+Edit the selected types and cash allocations as needed; withholding
+amounts are calculated from the type's rate and the invoice's original
+total, rounded in the invoice currency.
 
 Changing the bank/cash amount fills each invoice's balance after
 withholding in allocation order before moving to the next invoice. Once
@@ -277,20 +280,20 @@ reconciliation follows the cash allocation of each invoice:
 - **Keep Unpaid** leaves the withholding amount outstanding on each
   invoice. No withholding payment is created.
 - **Register Withholding Payment** additionally creates one pending
-  withholding payment per invoice/journal. Certificate confirmation
-  remains a separate step.
+  withholding payment per invoice. Certificate confirmation remains a
+  separate step.
 
 A warning shows differences from the suggested net total. Partial
 payments are allowed when the edited cash allocations add up to the
-bank/cash amount. Confirmation is blocked for incompatible journals,
-stale balances, negative or excess allocations, or cash totals that do
-not match the payment. Differences are never written off automatically.
+bank/cash amount. Confirmation is blocked for incompatible types, stale
+balances, negative or excess allocations, or cash totals that do not
+match the payment. Differences are never written off automatically.
 
 Allocation mode supports posted customer invoices or vendor bills in the
 company currency, for one partner, company and receivable/payable
 account. Credit notes and foreign currencies use the standard payment
 flow. Existing withholding payments are excluded from the suggested
-withholding journals to avoid duplicates.
+withholding types to avoid duplicates.
 
 Individual withholding payments
 -------------------------------
@@ -298,32 +301,41 @@ Individual withholding payments
 1. Open a posted customer invoice or vendor bill that meets a
    withholding rule's conditions, and click **Pay**.
 2. At the top of the wizard, a message lists the applicable withholding
-   taxes, with the journal and the amount to withhold for each one.
-3. In **Journal**, select the withholding tax journal. The **Amount** is
-   filled in automatically with the withholding amount.
+   taxes, with the type and the amount to withhold.
+3. In **Journal**, select the withholding tax journal. The **Withholding
+   Type** and the **Amount** are filled in automatically.
 4. Click **Create Payment**.
 5. Pay the rest of the bill as usual with your bank journal.
 
-A rule applies when the bill total is equal to or higher than the rule's
-**Amount** and, if products are selected, the bill contains one of them.
-Rules without products also apply to invoice lines without a product.
-Amount-only and matching product rules can both apply. Withholding tax
-journals that do not match an applicable rule are not offered in the
-**Journal** field.
+A rule applies when the payment total is equal to or higher than the
+rule's **Minimum Amount** and, if products are selected, the bill
+contains one of them. The payment total is the sum of the full totals of
+the selected invoices of the same partner that the rule covers, even
+when you pay only a part of them. Select these invoices together: a bill
+of 700 registered alone does not reach a minimum of 1,000. Rules without
+products also apply to invoice lines without a product, but only when no
+product rule matches.
 
-Once withholding is currently reconciled with the invoice, its journal
-is no longer offered for that invoice and the rule no longer appears in
-the wizard. Unreconciling it makes the rule available again for the
-remaining balance. The same withholding journal can serve customer and
-supplier documents; rules can restrict its use by document type.
+A withholding cannot exceed the remaining balance of the invoice. Once a
+withholding is reconciled with the invoice, no other one is proposed.
+Unreconciling it makes the rule available again for the remaining
+balance.
+
+When the expected rate is missing
+---------------------------------
+
+The payment wizard tells you to review the withholding types and rules
+when no rate applies to a Tunisian invoice, or when several types match
+it. In the second case, choose one type: the payment is blocked until
+you do.
 
 Invoice report with payments
 ----------------------------
 
 When printing an invoice with payments, withholding payments appear
-first, labelled with their journal name (for example **RS 1.5%**), with
-the reconciled amount in the invoice currency. Other payments keep their
-usual labels, dates and relative order. The invoice balance and
+first, labelled with their withholding type (for example **RS 1.5%**),
+with the reconciled amount in the invoice currency. Other payments keep
+their usual labels, dates and relative order. The invoice balance and
 accounting entries are unchanged.
 
 Certificate confirmation
@@ -342,10 +354,10 @@ withholding certificate is pending.
   after delivering its certificate.
 
 Both menus offer kanban and list views, with filters by state, partner,
-journal, date and company. Confirmation records the accounting user and
-date, marks the payment **Paid**, and updates the invoice or bill when
-all payments are matched. Confirmation does not create another journal
-entry. Resetting, canceling or rejecting a payment clears its
+withholding type, date and company. Confirmation records the accounting
+user and date, marks the payment **Paid**, and updates the invoice or
+bill when all payments are matched. Confirmation does not create another
+journal entry. Resetting, canceling or rejecting a payment clears its
 confirmation. Pending withholding payments still prevent duplicate
 registration; canceled payments no longer block the rule.
 

@@ -60,10 +60,8 @@ class TestWithholdingAccountingReference(WithholdingTaxTestCommon):
         invoice = self._create_move(self.product_a, 2000, move_type=move_type)
         gross = invoice.amount_total
         inbound = move_type == "out_invoice"
-        journal = (
-            self.inbound_withholding_journal if inbound else self.withholding_journal
-        )
-        amount = invoice.currency_id.round(gross * journal.withholding_tax_rate)
+        journal = self.withholding_journal
+        amount = invoice.currency_id.round(gross * self.withholding_type.rate)
         fiscal_account = self.tax_receivable if inbound else self.tax_payable
         counterpart_type = "asset_receivable" if inbound else "liability_payable"
         invoice_counterpart = invoice.line_ids.filtered(
@@ -171,14 +169,6 @@ class TestWithholdingAccountingReference(WithholdingTaxTestCommon):
         self._check_accounting_reference("in_invoice")
         self.assertFalse(self.tax_payable.reconcile)
 
-    def test_shared_journal_preserves_customer_and_supplier_accounting(self):
-        journal = self.withholding_journal
-        journal.inbound_payment_method_line_ids.payment_account_id = self.tax_receivable
-        self.inbound_withholding_rule.withholding_journal_id = journal
-        self.inbound_withholding_journal = journal
-        self._check_accounting_reference("out_invoice")
-        self._check_accounting_reference("in_invoice")
-
     def test_refund_wizard_cannot_register_new_withholding(self):
         for move_type in ("out_refund", "in_refund"):
             with self.subTest(move_type=move_type):
@@ -224,14 +214,8 @@ class TestWithholdingAccountingReference(WithholdingTaxTestCommon):
         )
 
     def test_unreconciled_withholding_does_not_block_replacement_payment(self):
-        for move_type, journal, rule in (
-            (
-                "out_invoice",
-                self.inbound_withholding_journal,
-                self.inbound_withholding_rule,
-            ),
-            ("in_invoice", self.withholding_journal, self.withholding_rule),
-        ):
+        journal = self.withholding_journal
+        for move_type in ("out_invoice", "in_invoice"):
             with self.subTest(move_type=move_type):
                 invoice = self._create_move(self.product_a, 2000, move_type=move_type)
                 withholding = self._register_payment(invoice, journal)
@@ -239,7 +223,7 @@ class TestWithholdingAccountingReference(WithholdingTaxTestCommon):
                 self.assertTrue(invoice.is_rs_paid)
                 self.assertTrue(invoice.withholding_certificate_pending)
                 self.assertEqual(invoice.withholding_payment_count, 1)
-                self.assertTrue(invoice.is_withholding_tax_rule_applied(rule))
+                self.assertFalse(invoice._get_applicable_withholding_types())
                 self.assertEqual(invoice.payment_state, "in_payment")
                 _fiscal, counterpart, _writeoff = withholding._seek_for_lines()
                 counterpart.remove_move_reconcile()
@@ -253,7 +237,9 @@ class TestWithholdingAccountingReference(WithholdingTaxTestCommon):
                     [("id", "in", [])],
                 )
                 self.assertFalse(invoice.is_rs_paid)
-                self.assertFalse(invoice.is_withholding_tax_rule_applied(rule))
+                self.assertEqual(
+                    invoice._get_applicable_withholding_types(), self.withholding_type
+                )
                 self.assertAlmostEqual(invoice.amount_residual, withholding.amount)
                 wizard = self._create_payment_wizard(invoice)
                 self.assertIn(journal, wizard.available_journal_ids)
@@ -267,7 +253,7 @@ class TestWithholdingAccountingReference(WithholdingTaxTestCommon):
     def test_reassigned_withholding_affects_only_its_current_invoice(self):
         first = self._create_move(self.product_a, 2000, move_type="out_invoice")
         second = self._create_move(self.product_a, 2000, move_type="out_invoice")
-        withholding = self._register_payment(first, self.inbound_withholding_journal)
+        withholding = self._register_payment(first, self.withholding_journal)
         self._register_payment(first, self.bank_journal)
         _fiscal, counterpart, _writeoff = withholding._seek_for_lines()
         counterpart.remove_move_reconcile()
@@ -301,14 +287,12 @@ class TestWithholdingAccountingReference(WithholdingTaxTestCommon):
 
     def test_each_reconciled_withholding_requires_confirmation(self):
         invoice = self._create_move(self.product_a, 2000, move_type="out_invoice")
-        self.env["l10n.tn.withholding.rule"].create(
-            {
-                "move_type": "out_invoice",
-                "withholding_journal_id": self.other_inbound_withholding_journal.id,
-            }
-        )
-        first = self._register_payment(invoice, self.inbound_withholding_journal)
-        second = self._register_payment(invoice, self.other_inbound_withholding_journal)
+        first = self._register_payment(invoice, self.withholding_journal)
+        # the wizard refuses a second withholding, reconcile it manually
+        second = first.copy({"withholding_type_id": self.other_withholding_type.id})
+        second.action_post()
+        _fiscal, counterpart, _writeoff = second._seek_for_lines()
+        (counterpart + self._invoice_counterpart(invoice)).reconcile()
         self._register_payment(invoice, self.bank_journal)
         self.assertCountEqual(
             invoice._get_reconciled_withholding_payments().ids, (first | second).ids
@@ -327,14 +311,15 @@ class TestWithholdingAccountingReference(WithholdingTaxTestCommon):
     def test_one_withholding_can_be_partially_reconciled_to_two_invoices(self):
         first = self._create_move(self.product_a, 2000, move_type="out_invoice")
         second = self._create_move(self.product_a, 4000, move_type="out_invoice")
-        journal = self.inbound_withholding_journal
+        journal = self.withholding_journal
         amounts = [
-            invoice.amount_total * journal.withholding_tax_rate
+            invoice.amount_total * self.withholding_type.rate
             for invoice in (first, second)
         ]
         withholding = self.env["account.payment"].create(
             {
                 "journal_id": journal.id,
+                "withholding_type_id": self.withholding_type.id,
                 "payment_type": "inbound",
                 "partner_type": "customer",
                 "partner_id": self.partner_a.id,
@@ -366,7 +351,7 @@ class TestWithholdingAccountingReference(WithholdingTaxTestCommon):
 
     def test_accounting_user_can_open_withholding_from_invoice(self):
         invoice = self._create_move(self.product_a, 2000, move_type="out_invoice")
-        payment = self._register_payment(invoice, self.inbound_withholding_journal)
+        payment = self._register_payment(invoice, self.withholding_journal)
         user = new_test_user(
             self.env,
             login="invoice_withholding_tracking",

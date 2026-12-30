@@ -6,8 +6,6 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 19.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-15 14:24+0000\n"
-"PO-Revision-Date: 2026-11-15 14:24+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -23,13 +21,56 @@ msgstr ""
 
 #. module: l10n_tn_withholding_tax
 #. odoo-python
-#: code:addons/l10n_tn_withholding_tax/models/l10n_tn_withholding_rule.py:0
-msgid "All invoices"
+#: code:addons/l10n_tn_withholding_tax/models/account_payment.py:0
+msgid ""
+"A confirmed certificate requires a withholding payment with a posted journal"
+" entry, confirmation date and user."
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
-#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_rule__amount
-msgid "Amount"
+#. odoo-python
+#: code:addons/l10n_tn_withholding_tax/models/account_payment.py:0
+msgid ""
+"A draft, canceled or rejected withholding payment cannot retain certificate "
+"confirmation."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#: model:ir.model.fields,help:l10n_tn_withholding_tax.field_l10n_tn_withholding_rule__product_id
+msgid ""
+"A rule with articles takes priority over rules without articles. Leave empty"
+" to apply the rule to any other invoice meeting the minimum amount."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#. odoo-python
+#: code:addons/l10n_tn_withholding_tax/models/account_payment.py:0
+msgid ""
+"A withholding payment must use the fiscal account configured on its type or "
+"payment method."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#. odoo-python
+#: code:addons/l10n_tn_withholding_tax/models/account_journal.py:0
+msgid "A withholding tax journal must be a bank journal."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#. odoo-python
+#: code:addons/l10n_tn_withholding_tax/models/account_payment.py:0
+msgid "A withholding type requires the withholding tax journal."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_type__active
+msgid "Active"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#. odoo-python
+#: code:addons/l10n_tn_withholding_tax/models/l10n_tn_withholding_rule.py:0
+msgid "All invoices"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
@@ -39,13 +80,25 @@ msgid "Applicable withholding rules:\n"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
+#: model:ir.model.fields,help:l10n_tn_withholding_tax.field_l10n_tn_withholding_type__rate
+msgid "Applied to the invoice total, taxes and stamp duty included."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#: model_terms:ir.ui.view,arch_db:l10n_tn_withholding_tax.view_l10n_tn_withholding_type_form
+#: model_terms:ir.ui.view,arch_db:l10n_tn_withholding_tax.view_l10n_tn_withholding_type_search
+msgid "Archived"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_rule__product_id
 msgid "Article"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
-#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_payment_register_withholding_line__available_withholding_journal_ids
-msgid "Available Withholding Journal"
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_payment_register__available_withholding_type_ids
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_payment_register_withholding_line__available_withholding_type_ids
+msgid "Available Withholding Type"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
@@ -65,13 +118,13 @@ msgstr ""
 
 #. module: l10n_tn_withholding_tax
 #. odoo-python
-#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register_allocation.py:0
+#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register.py:0
 msgid "Cash allocations must total the bank/cash payment amount."
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
 #. odoo-python
-#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register_allocation.py:0
+#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register.py:0
 msgid ""
 "Cash plus withholding cannot exceed the balance of %(invoice)s, and amounts "
 "cannot be negative."
@@ -94,13 +147,36 @@ msgstr ""
 
 #. module: l10n_tn_withholding_tax
 #. odoo-python
-#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register_allocation.py:0
+#: code:addons/l10n_tn_withholding_tax/models/account_payment.py:0
+msgid "Certificate confirmation requires a posted journal entry."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#. odoo-python
+#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register.py:0
 msgid "Choose how to handle withholding."
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_rule__company_id
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_type__company_id
 #: model_terms:ir.ui.view,arch_db:l10n_tn_withholding_tax.view_withholding_payment_search
 msgid "Company"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#. odoo-python
+#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register.py:0
+msgid "Configure a withholding tax journal for the company."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#. odoo-python
+#: code:addons/l10n_tn_withholding_tax/models/account_journal.py:0
+msgid ""
+"Configure an active fiscal account for journal %(journal)s of type Current "
+"Assets or Current Liabilities. It must belong to the journal company and "
+"differ from the bank and transfer accounts."
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
@@ -116,18 +192,30 @@ msgstr ""
 #. module: l10n_tn_withholding_tax
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_payment_register_withholding_line__create_uid
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_rule__create_uid
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_type__create_uid
 msgid "Created by"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_payment_register_withholding_line__create_date
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_rule__create_date
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_type__create_date
 msgid "Created on"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_payment_register_withholding_line__currency_id
 msgid "Currency"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#: model:ir.model.fields.selection,name:l10n_tn_withholding_tax.selection__l10n_tn_withholding_rule__move_type__out_invoice
+msgid "Customer Invoice"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_type__inbound_account_id
+msgid "Customer Withholding Account"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
@@ -140,10 +228,17 @@ msgstr ""
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_move__display_name
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_move_line__display_name
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_payment__display_name
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_payment_method_line__display_name
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_payment_register__display_name
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_payment_register_withholding_line__display_name
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_rule__display_name
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_type__display_name
 msgid "Display Name"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_rule__move_type
+msgid "Document Type"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
@@ -153,7 +248,7 @@ msgstr ""
 
 #. module: l10n_tn_withholding_tax
 #. odoo-python
-#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register_allocation.py:0
+#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register.py:0
 msgid "Expected one payment counterpart journal item."
 msgstr ""
 
@@ -167,10 +262,20 @@ msgstr ""
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_move__id
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_move_line__id
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_payment__id
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_payment_method_line__id
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_payment_register__id
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_payment_register_withholding_line__id
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_rule__id
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_type__id
 msgid "ID"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#: model:ir.model.fields,help:l10n_tn_withholding_tax.field_account_payment_register__withholding_type_id
+#: model:ir.model.fields,help:l10n_tn_withholding_tax.field_l10n_tn_payment_register_withholding_line__withholding_type_id
+msgid ""
+"If the expected rate is not listed, review the withholding types and rules "
+"in the configuration."
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
@@ -191,20 +296,24 @@ msgstr ""
 
 #. module: l10n_tn_withholding_tax
 #. odoo-python
-#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register_allocation.py:0
+#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register.py:0
 msgid "Invoice allocations require one bank/cash payment."
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
 #. odoo-python
 #: code:addons/l10n_tn_withholding_tax/models/account_move_line.py:0
-#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register_allocation.py:0
+#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register.py:0
 msgid "Invoice allocations require the company currency."
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
+#: model:ir.model.fields,help:l10n_tn_withholding_tax.field_account_payment__withholding_base
+msgid "Invoice total used to compute the withholding."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
 #: model:ir.model,name:l10n_tn_withholding_tax.model_account_journal
-#: model_terms:ir.ui.view,arch_db:l10n_tn_withholding_tax.view_withholding_payment_search
 msgid "Journal"
 msgstr ""
 
@@ -232,24 +341,69 @@ msgstr ""
 #. module: l10n_tn_withholding_tax
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_payment_register_withholding_line__write_uid
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_rule__write_uid
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_type__write_uid
 msgid "Last Updated by"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_payment_register_withholding_line__write_date
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_rule__write_date
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_type__write_date
 msgid "Last Updated on"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
-#: model:ir.model.fields,help:l10n_tn_withholding_tax.field_l10n_tn_withholding_rule__product_id
+#: model:ir.model.fields,help:l10n_tn_withholding_tax.field_l10n_tn_withholding_rule__move_type
+msgid "Leave empty to apply to both customer invoices and vendor bills."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#: model:ir.model.fields,help:l10n_tn_withholding_tax.field_l10n_tn_withholding_type__inbound_account_id
 msgid ""
-"Leave empty to apply the rule to any invoice meeting the minimum amount."
+"Leave empty to use the account of the withholding journal's incoming payment"
+" method."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#: model:ir.model.fields,help:l10n_tn_withholding_tax.field_l10n_tn_withholding_type__outbound_account_id
+msgid ""
+"Leave empty to use the account of the withholding journal's outgoing payment"
+" method."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#: model_terms:ir.ui.view,arch_db:l10n_tn_withholding_tax.view_l10n_tn_withholding_type_form
+msgid "Leave empty to use the accounts of the withholding journal."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_rule__amount
+msgid "Minimum Amount"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#: model:ir.model.fields,help:l10n_tn_withholding_tax.field_l10n_tn_withholding_rule__amount
+msgid ""
+"Minimum total, taxes included, of the invoices of the same partner paid "
+"together."
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_payment_register__multiple_bills_alert
 msgid "Multiple Bills Alert"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_type__name
+msgid "Name"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#. odoo-python
+#: code:addons/l10n_tn_withholding_tax/models/account_payment.py:0
+msgid ""
+"New withholding payments are not supported for refunds. Use a regular bank "
+"or cash payment."
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
@@ -265,14 +419,24 @@ msgstr ""
 #. module: l10n_tn_withholding_tax
 #. odoo-python
 #: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register.py:0
-msgid "No selected bill is eligible for this withholding journal."
+msgid ""
+"No withholding rate applies. If you expected one, review the withholding "
+"types and rules in the configuration."
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
 #. odoo-python
-#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register_allocation.py:0
+#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register.py:0
 msgid ""
-"No withholding journals are selected. No withholding will be reserved or "
+"No withholding type applies to the selected invoices. Review the withholding"
+" types and rules in the configuration."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#. odoo-python
+#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register.py:0
+msgid ""
+"No withholding type is selected. No withholding will be reserved or "
 "registered."
 msgstr ""
 
@@ -280,6 +444,14 @@ msgstr ""
 #. odoo-python
 #: code:addons/l10n_tn_withholding_tax/models/account_payment.py:0
 msgid "Only accounting users can confirm certificates."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#. odoo-python
+#: code:addons/l10n_tn_withholding_tax/models/account_journal.py:0
+msgid ""
+"Only one active withholding tax journal is allowed per company. Define the "
+"rates on the withholding types."
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
@@ -311,13 +483,18 @@ msgid "Payment Date"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
+#: model:ir.model,name:l10n_tn_withholding_tax.model_account_payment_method_line
+msgid "Payment Methods"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
 #: model:ir.model,name:l10n_tn_withholding_tax.model_account_payment
 msgid "Payments"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
 #. odoo-python
-#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register_allocation.py:0
+#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register.py:0
 msgid "Provide exactly one allocation per invoice."
 msgstr ""
 
@@ -334,8 +511,13 @@ msgid "RS Eligible"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
-#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_journal__withholding_tax_rate
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_type__rate
 msgid "Rate"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#: model:ir.model.fields,help:l10n_tn_withholding_tax.field_account_payment__withholding_rate
+msgid "Rate of the withholding type when it was set on this payment."
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
@@ -358,22 +540,53 @@ msgid ""
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
+#. odoo-python
+#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register.py:0
+msgid "Register withholding separately for invoices in different currencies."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_payment_register_withholding_line__invoice_balance
 msgid "Remaining Balance"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
 #. odoo-python
-#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register_allocation.py:0
+#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register.py:0
 msgid "Select a regular bank or cash journal."
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
 #. odoo-python
-#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register_allocation.py:0
+#: code:addons/l10n_tn_withholding_tax/models/account_payment.py:0
+msgid "Select a withholding type for the withholding payment."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#. odoo-python
+#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register.py:0
 msgid ""
-"Select at least two invoices for one partner, company and receivable/payable"
-" account, without mixing invoices and refunds."
+"Select invoices for one partner, company and receivable/payable account, "
+"without mixing invoices and refunds."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#. odoo-python
+#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register.py:0
+msgid ""
+"Several withholding types match %(invoices)s. Choose only one per invoice. "
+"If the expected rate is not listed, review the withholding types and rules "
+"in the configuration."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_payment_register__show_withholding_tax_applicable
+msgid "Show Withholding Tax Applicable"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#: model_terms:ir.ui.view,arch_db:l10n_tn_withholding_tax.view_l10n_tn_withholding_type_form
+msgid "Specific Accounts"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
@@ -383,25 +596,25 @@ msgstr ""
 
 #. module: l10n_tn_withholding_tax
 #. odoo-python
-#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register_allocation.py:0
+#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register.py:0
 msgid "The balance of %(invoice)s changed. Reopen the payment wizard."
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
 #. odoo-python
-#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register_allocation.py:0
+#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register.py:0
 msgid "The bank/cash payment must be greater than zero."
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
 #. odoo-python
 #: code:addons/l10n_tn_withholding_tax/models/l10n_tn_withholding_rule.py:0
-msgid "The minimum invoice amount cannot be negative."
+msgid "The minimum amount cannot be negative."
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
 #. odoo-python
-#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register_allocation.py:0
+#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register.py:0
 msgid "The payment could not be allocated in full. Reopen the wizard."
 msgstr ""
 
@@ -413,7 +626,7 @@ msgstr ""
 
 #. module: l10n_tn_withholding_tax
 #. odoo-python
-#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register_allocation.py:0
+#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register.py:0
 msgid ""
 "The suggested net payment is %(net)s. A partial payment is allowed if its "
 "cash allocations match the amount received."
@@ -421,10 +634,44 @@ msgstr ""
 
 #. module: l10n_tn_withholding_tax
 #. odoo-python
-#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register_allocation.py:0
+#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register.py:0
 msgid ""
-"The withholding journals or rates for %(invoice)s do not match its "
-"applicable rules."
+"The withholding amount (%(amount)s) exceeds the remaining balance of "
+"%(invoice)s (%(residual)s)."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#. odoo-python
+#: code:addons/l10n_tn_withholding_tax/models/account_payment.py:0
+msgid ""
+"The withholding fiscal account currency must match the payment currency."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#. odoo-python
+#: code:addons/l10n_tn_withholding_tax/models/account_payment.py:0
+msgid "The withholding journal entry must use the configured fiscal account."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#. odoo-python
+#: code:addons/l10n_tn_withholding_tax/models/l10n_tn_withholding_type.py:0
+msgid "The withholding rate must be greater than 0 and at most 1 (1 = 100%)."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#. odoo-python
+#: code:addons/l10n_tn_withholding_tax/wizard/account_payment_register.py:0
+msgid ""
+"The withholding type of %(invoice)s does not match its applicable rules."
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#. odoo-python
+#: code:addons/l10n_tn_withholding_tax/models/account_journal.py:0
+msgid ""
+"This journal already has withholding payments and must remain a withholding "
+"tax journal."
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
@@ -454,6 +701,11 @@ msgid "Tunisian Withholding Tax Rule"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
+#: model:ir.model,name:l10n_tn_withholding_tax.model_l10n_tn_withholding_type
+msgid "Tunisian Withholding Tax Type"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
 #. odoo-python
 #: code:addons/l10n_tn_withholding_tax/models/account_payment.py:0
 msgid ""
@@ -477,6 +729,11 @@ msgid "Vendor Bill"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_type__outbound_account_id
+msgid "Vendor Withholding Account"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_payment_register__withholding_allocation_line_ids
 msgid "Withholding Allocation Line"
 msgstr ""
@@ -492,8 +749,19 @@ msgid "Withholding Amount"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
-#: model_terms:ir.ui.view,arch_db:l10n_tn_withholding_tax.view_payment_form_withholding
-msgid "Withholding Certificate"
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_payment__withholding_base
+msgid "Withholding Base"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_bank_statement_line__withholding_certificate_pending
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_move__withholding_certificate_pending
+msgid "Withholding Certificate Pending"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_payment_register__withholding_config_message
+msgid "Withholding Config Message"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
@@ -507,13 +775,26 @@ msgid "Withholding Journal Selected"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
+#. odoo-python
+#: code:addons/l10n_tn_withholding_tax/models/account_move.py:0
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_bank_statement_line__withholding_payment_count
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_move__withholding_payment_count
+msgid "Withholding Payments"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_payment__withholding_rate
+msgid "Withholding Rate"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
 #: model:ir.actions.act_window,name:l10n_tn_withholding_tax.action_l10n_tn_withholding_rule
 #: model:ir.ui.menu,name:l10n_tn_withholding_tax.menu_l10n_tn_withholding_rule
 msgid "Withholding Rules"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
-#: model_terms:ir.ui.view,arch_db:l10n_tn_withholding_tax.journal_include_withholding
+#: model_terms:ir.ui.view,arch_db:l10n_tn_withholding_tax.view_payment_form_withholding
 msgid "Withholding Tax"
 msgstr ""
 
@@ -528,14 +809,38 @@ msgid "Withholding Tax Applicable"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
-#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_rule__withholding_journal_id
-msgid "Withholding Tax Journal"
+#: model_terms:ir.ui.view,arch_db:l10n_tn_withholding_tax.view_move_form_withholding
+msgid "Withholding Taxes"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
-#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_payment_register_withholding_line__withholding_journal_ids
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_payment__withholding_type_id
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_payment_register__withholding_type_id
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_payment_register_withholding_line__withholding_type_id
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_rule__withholding_type_id
+#: model_terms:ir.ui.view,arch_db:l10n_tn_withholding_tax.view_withholding_payment_search
+msgid "Withholding Type"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_payment_register__withholding_type_ambiguous
+msgid "Withholding Type Ambiguous"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#: model:ir.actions.act_window,name:l10n_tn_withholding_tax.action_l10n_tn_withholding_type
+#: model:ir.ui.menu,name:l10n_tn_withholding_tax.menu_l10n_tn_withholding_type
+msgid "Withholding Types"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
 #: model_terms:ir.ui.view,arch_db:l10n_tn_withholding_tax.view_move_form_withholding
-msgid "Withholding Taxes"
+msgid "Withholding certificate pending"
+msgstr ""
+
+#. module: l10n_tn_withholding_tax
+#: model_terms:ir.ui.view,arch_db:l10n_tn_withholding_tax.journal_include_withholding
+msgid "Withholding tax journal"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
@@ -550,117 +855,11 @@ msgid "You are about to pay the withholding tax of multiple bills."
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
-#. odoo-python
-#: code:addons/l10n_tn_withholding_tax/models/account_payment.py:0
-msgid ""
-"A withholding payment must use the fiscal account configured on its payment "
-"method."
-msgstr ""
-
-#. module: l10n_tn_withholding_tax
-#. odoo-python
-#: code:addons/l10n_tn_withholding_tax/models/account_journal.py:0
-msgid "A withholding tax journal must be a bank journal."
-msgstr ""
-
-#. module: l10n_tn_withholding_tax
-#. odoo-python
-#: code:addons/l10n_tn_withholding_tax/models/account_journal.py:0
-msgid ""
-"Configure an active fiscal account for journal %(journal)s of type Current "
-"Assets or Current Liabilities. It must belong to the journal company and "
-"differ from the bank and transfer accounts."
-msgstr ""
-
-#. module: l10n_tn_withholding_tax
-#. odoo-python
-#: code:addons/l10n_tn_withholding_tax/models/account_payment.py:0
-msgid ""
-"The withholding fiscal account currency must match the payment currency."
-msgstr ""
-
-#. module: l10n_tn_withholding_tax
-#. odoo-python
-#: code:addons/l10n_tn_withholding_tax/models/account_payment.py:0
-msgid "The withholding journal entry must use the configured fiscal account."
-msgstr ""
-
-#. module: l10n_tn_withholding_tax
-#. odoo-python
-#: code:addons/l10n_tn_withholding_tax/models/account_journal.py:0
-msgid "The withholding rate must be greater than 0 and at most 1 (1 = 100%)."
-msgstr ""
-
-#. module: l10n_tn_withholding_tax
-#. odoo-python
-#: code:addons/l10n_tn_withholding_tax/models/account_payment.py:0
-msgid ""
-"A draft, canceled or rejected withholding payment cannot retain certificate "
-"confirmation."
-msgstr ""
-
-#. module: l10n_tn_withholding_tax
-#: model_terms:ir.ui.view,arch_db:l10n_tn_withholding_tax.journal_include_withholding
-msgid "For a withholding rate of 1.5%, enter 1.5."
-msgstr ""
-
-#. module: l10n_tn_withholding_tax
-#: model_terms:ir.ui.view,arch_db:l10n_tn_withholding_tax.journal_include_withholding
-msgid "Withholding rate"
-msgstr ""
-
-#. module: l10n_tn_withholding_tax
-#: model_terms:ir.ui.view,arch_db:l10n_tn_withholding_tax.journal_include_withholding
-msgid "Withholding tax journal"
-msgstr ""
-
-#. module: l10n_tn_withholding_tax
-#: model_terms:ir.ui.view,arch_db:l10n_tn_withholding_tax.journal_include_withholding
+#: model_terms:ir.ui.view,arch_db:l10n_tn_withholding_tax.view_l10n_tn_withholding_type_form
 msgid "e.g. 1.5"
 msgstr ""
 
 #. module: l10n_tn_withholding_tax
-#: model:ir.model.fields,help:l10n_tn_withholding_tax.field_l10n_tn_withholding_rule__move_type
-msgid "Leave empty to apply to both customer invoices and vendor bills."
-msgstr ""
-
-#. module: l10n_tn_withholding_tax
-#. odoo-python
-#: code:addons/l10n_tn_withholding_tax/models/account_payment.py:0
-msgid ""
-"New withholding payments are not supported for refunds. Use a regular bank "
-"or cash payment."
-msgstr ""
-
-#. module: l10n_tn_withholding_tax
-#. odoo-python
-#: code:addons/l10n_tn_withholding_tax/models/account_payment.py:0
-msgid "Certificate confirmation requires a posted journal entry."
-msgstr ""
-
-#. module: l10n_tn_withholding_tax
-#. odoo-python
-#: code:addons/l10n_tn_withholding_tax/models/account_payment.py:0
-msgid ""
-"A confirmed certificate requires a withholding payment with a posted journal"
-" entry, confirmation date and user."
-msgstr ""
-
-#. module: l10n_tn_withholding_tax
-#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_move__withholding_certificate_pending
-#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_bank_statement_line__withholding_certificate_pending
-msgid "Withholding Certificate Pending"
-msgstr ""
-
-#. module: l10n_tn_withholding_tax
-#. odoo-python
-#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_move__withholding_payment_count
-#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_bank_statement_line__withholding_payment_count
-#: code:addons/l10n_tn_withholding_tax/models/account_move.py:0
-msgid "Withholding Payments"
-msgstr ""
-
-#. module: l10n_tn_withholding_tax
-#: model_terms:ir.ui.view,arch_db:l10n_tn_withholding_tax.view_move_form_withholding
-msgid "Withholding certificate pending"
+#: model_terms:ir.ui.view,arch_db:l10n_tn_withholding_tax.view_l10n_tn_withholding_type_form
+msgid "e.g. Rent 10%"
 msgstr ""

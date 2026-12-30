@@ -20,12 +20,9 @@ class TestPaymentAllocation(WithholdingTaxTestCommon):
                     "product_id": [Command.set(cls.product_b.ids)],
                     "description": "Second invoice withholding",
                     "move_type": move_type,
-                    "withholding_journal_id": journal.id,
+                    "withholding_type_id": cls.other_withholding_type.id,
                 }
-                for move_type, journal in (
-                    ("out_invoice", cls.other_inbound_withholding_journal),
-                    ("in_invoice", cls.other_withholding_journal),
-                )
+                for move_type in ("out_invoice", "in_invoice")
             ]
         )
 
@@ -39,9 +36,13 @@ class TestPaymentAllocation(WithholdingTaxTestCommon):
             form.withholding_handling = handling
         return wizard, invoices
 
-    def test_withholding_option_requires_multiple_eligible_invoices(self):
-        invoices = self._create_move(self.product_a, 1000, move_type="out_invoice")
+    def test_withholding_option_requires_an_eligible_invoice(self):
+        unruled = self._create_move(self.unruled_product, 1000, move_type="out_invoice")
         self.assertFalse(
+            self._create_payment_wizard(unruled).show_withholding_tax_applicable
+        )
+        invoices = self._create_move(self.product_a, 1000, move_type="out_invoice")
+        self.assertTrue(
             self._create_payment_wizard(invoices).show_withholding_tax_applicable
         )
         invoices |= self._create_move(self.product_b, 2000, move_type="out_invoice")
@@ -59,12 +60,42 @@ class TestPaymentAllocation(WithholdingTaxTestCommon):
             self._create_payment_wizard(invoices).show_withholding_tax_applicable
         )
 
+    def test_single_invoice_registers_net_and_withholding_together(self):
+        for move_type in ("out_invoice", "in_invoice"):
+            for handling in ("pay", "keep_unpaid"):
+                with self.subTest(move_type=move_type, handling=handling):
+                    invoice = self._create_move(
+                        self.product_a, 2000, move_type=move_type
+                    )
+                    wizard = self._create_payment_wizard(invoice)
+                    with Form(wizard) as form:
+                        form.withholding_tax_applicable = True
+                        form.withholding_handling = handling
+                    tax = invoice.currency_id.round(invoice.amount_total * 0.015)
+                    net = wizard._create_payments()
+                    self.assertAlmostEqual(net.amount, invoice.amount_total - tax)
+                    withholding = invoice._get_reconciled_withholding_payments()
+                    if handling == "pay":
+                        self.assertAlmostEqual(withholding.amount, tax)
+                        self.assertEqual(
+                            withholding.withholding_base, invoice.amount_total
+                        )
+                        self.assertEqual(invoice.amount_residual, 0)
+                    else:
+                        self.assertFalse(withholding)
+                        self.assertAlmostEqual(invoice.amount_residual, tax)
+
+    def test_registering_withholding_requires_a_journal(self):
+        wizard, invoices = self._allocation_wizard(handling="pay")
+        self.withholding_journal.active = False
+        with self.assertRaisesRegex(UserError, "Configure a withholding tax journal"):
+            wizard._create_payments()
+        self.assertFalse(invoices.matched_payment_ids)
+
     def test_withholding_option_is_hidden_without_matching_document_rules(self):
-        journals = (
-            self.inbound_withholding_journal | self.other_inbound_withholding_journal
-        )
+        types = self.withholding_type | self.other_withholding_type
         rules = self.env["l10n.tn.withholding.rule"].search(
-            [("withholding_journal_id", "in", journals.ids)]
+            [("withholding_type_id", "in", types.ids)]
         )
         rules.move_type = "in_invoice"
         invoices = self._create_move(self.product_a, 1000, move_type="out_invoice")
@@ -101,11 +132,8 @@ class TestPaymentAllocation(WithholdingTaxTestCommon):
         )
         self.assertEqual(len(withholding), 2)
         self.assertCountEqual(
-            withholding.journal_id.ids,
-            (
-                self.inbound_withholding_journal
-                | self.other_inbound_withholding_journal
-            ).ids,
+            withholding.withholding_type_id.ids,
+            (self.withholding_type | self.other_withholding_type).ids,
         )
         for invoice in invoices:
             self.assertEqual(invoice.amount_residual, 0)
@@ -179,12 +207,10 @@ class TestPaymentAllocation(WithholdingTaxTestCommon):
             wizard._create_payments()
         self.assertFalse(invoices.matched_payment_ids)
 
-    def test_incompatible_journal_is_blocked(self):
+    def test_incompatible_type_is_blocked(self):
         wizard, _invoices = self._allocation_wizard()
         line = wizard.withholding_allocation_line_ids[0]
-        line.withholding_journal_ids = self.env["account.journal"].browse(
-            self.company_data["default_journal_bank"].id
-        )
+        line.withholding_type_id = self.withholding_type.copy()
         with self.assertRaises(UserError):
             wizard._create_payments()
 
@@ -201,7 +227,7 @@ class TestPaymentAllocation(WithholdingTaxTestCommon):
     def test_removing_withholding_from_one_invoice(self):
         wizard, _invoices = self._allocation_wizard()
         line = wizard.withholding_allocation_line_ids[0]
-        line.withholding_journal_ids = [Command.clear()]
+        line.withholding_type_id = False
         wizard.amount = sum(
             wizard.withholding_allocation_line_ids.mapped("cash_amount")
         )
@@ -336,29 +362,40 @@ class TestPaymentAllocation(WithholdingTaxTestCommon):
         with self.assertRaises(UserError):
             wizard._create_payments()
 
-    def test_multiple_taxes_on_one_invoice(self):
-        wizard, invoices = self._allocation_wizard(handling="pay")
-        line = wizard.withholding_allocation_line_ids.filtered(
-            lambda allocation: allocation.invoice_id == invoices[0]
-        )
+    def test_ambiguous_invoice_requires_one_type(self):
         self.env["l10n.tn.withholding.rule"].create(
             {
-                "withholding_journal_id": self.other_inbound_withholding_journal.id,
-                "move_type": "out_invoice",
-                "amount": 0,
+                "product_id": [Command.set(self.unruled_product.ids)],
+                "withholding_type_id": self.other_withholding_type.id,
             }
         )
-        line.withholding_journal_ids |= self.other_inbound_withholding_journal
-        wizard.amount = sum(
-            wizard.withholding_allocation_line_ids.mapped("cash_amount")
-        )
-        payment = wizard._create_payments()
-        self.assertEqual(len(payment), 1)
-        self.assertEqual(
-            len(invoices[0].matched_payment_ids.filtered("is_withholding_tax_payment")),
-            2,
-        )
-        self.assertEqual(invoices[0].amount_residual, 0)
+        invoice = self._create_move(self.product_a, 1000, move_type="out_invoice")
+        invoice.button_draft()
+        invoice.invoice_line_ids = [
+            Command.create({"product_id": self.unruled_product.id, "price_unit": 1000})
+        ]
+        invoice.action_post()
+        wizard = self._create_payment_wizard(invoice)
+        with Form(wizard) as form:
+            form.withholding_tax_applicable = True
+            form.withholding_handling = "pay"
+            self.assertIn(
+                "Several withholding types", form.withholding_allocation_warning
+            )
+        self.assertFalse(wizard.withholding_allocation_line_ids.withholding_type_id)
+        with (
+            self.assertRaisesRegex(UserError, "Several withholding types"),
+            self.cr.savepoint(),
+        ):
+            wizard._create_payments()
+
+        with Form(wizard) as form:
+            with form.withholding_allocation_line_ids.edit(0) as line:
+                line.withholding_type_id = self.withholding_type
+        wizard._create_payments()
+        withholding = invoice._get_reconciled_withholding_payments()
+        self.assertEqual(withholding.withholding_type_id, self.withholding_type)
+        self.assertEqual(invoice.amount_residual, 0)
 
     def test_stale_balance_is_blocked(self):
         wizard, invoices = self._allocation_wizard()
@@ -380,7 +417,7 @@ class TestPaymentAllocation(WithholdingTaxTestCommon):
         self.assertCountEqual(allocations.invoice_id.ids, invoices.ids)
         for line in allocations:
             self.assertEqual(line.invoice_balance, line.invoice_id.amount_residual)
-            self.assertTrue(line.withholding_journal_ids)
+            self.assertTrue(line.withholding_type_id)
             self.assertGreater(line.withholding_amount, 0)
         self.assertTrue(wizard.group_payment)
         self.assertAlmostEqual(
@@ -388,14 +425,15 @@ class TestPaymentAllocation(WithholdingTaxTestCommon):
             sum(wizard.withholding_allocation_line_ids.mapped("cash_amount")),
         )
 
-    def test_partial_payment_warning_does_not_reject_virtual_journals(self):
+    def test_partial_payment_warning_does_not_reject_types(self):
         wizard, _invoices = self._allocation_wizard()
         with Form(wizard) as form:
             form.amount = 100
             self.assertTrue(form.withholding_allocation_warning)
             self.assertIn("partial payment", form.withholding_allocation_warning)
             self.assertNotIn(
-                "do not match its applicable rules", form.withholding_allocation_warning
+                "does not match its applicable rules",
+                form.withholding_allocation_warning,
             )
 
     def test_vendor_payment_uses_same_allocation(self):
@@ -437,8 +475,8 @@ class TestPaymentAllocation(WithholdingTaxTestCommon):
         )
         self.assertEqual(len(withholding), 2)
         self.assertCountEqual(
-            withholding.journal_id.ids,
-            (self.withholding_journal | self.other_withholding_journal).ids,
+            withholding.withholding_type_id.ids,
+            (self.withholding_type | self.other_withholding_type).ids,
         )
         for invoice in invoices:
             with self.subTest(invoice=invoice.name):

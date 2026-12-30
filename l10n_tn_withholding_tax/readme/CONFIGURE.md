@@ -1,49 +1,52 @@
-This module does not create any journal or rule. You set them up in two
-steps.
+This module does not create any journal, type or rule. You set them up in
+three steps.
 
-**Withholding tax journals**
+**Withholding tax journal**
 
 1.  Go to *Accounting \> Configuration \> Journals*.
-2.  Create (or open) a journal of type **Bank** for the withholding rate.
-    The same journal may serve customer and supplier withholding.
+2.  Create (or open) a journal of type **Bank**. A company has only one
+    active withholding tax journal, for all rates, customers and suppliers.
 3.  Tick **Withholding tax journal**, next to the journal type.
-4.  In **Withholding Tax**, enter the rate as a percentage, for example
-    `1.5` for 1.5%.
-5.  Configure fiscal accounts on the payment methods in Odoo's standard
+4.  Configure fiscal accounts on the payment methods in Odoo's standard
     **Incoming Payments** and **Outgoing Payments** tabs. Incoming payments
     use the customer withholding account; outgoing payments use the supplier
-    withholding account. There is no additional account field on the journal.
+    withholding account.
 
-Separate journals for customer and supplier withholding are optional. Use the
-rule's **Document Type** to restrict a rule to customer invoices or vendor bills.
+**Withholding types**
+
+1.  Go to *Accounting \> Configuration \> Withholding Types*.
+2.  Create one type per withholding, for example *Rent 10%*, and enter the
+    rate as a percentage, for example `1.5` for 1.5%.
+3.  Optionally set a **Customer Withholding Account** and a **Vendor
+    Withholding Account** to follow this type separately. When empty, the
+    accounts of the withholding tax journal are used.
 
 **Withholding rules**
 
 1.  Go to *Accounting \> Configuration \> Withholding Rules*.
 2.  Create a rule and fill in:
-    - **Article**: the products the rule applies to. Leave empty to apply
-      the rule to any invoice meeting the minimum amount.
+    - **Article**: the products the rule applies to. Leave empty for a
+      general rule, applied to any other invoice meeting the minimum amount.
     - **Description**: a short explanation of the rule.
-    - **Document Type**: **Customer Invoice** (`out_invoice`) or **Vendor Bill**
-      (`in_invoice`). Leave empty to apply to both. The same journal may
-      be used by rules for either document type.
-    - **Amount**: the minimum bill total (taxes included) from which the
-      withholding applies. The threshold is inclusive. Use 0 for no minimum.
-      This amount cannot be negative.
-    - **Withholding Tax Journal**: the journal holding the rate to
-      apply. Only journals with **Journal includes Withholding Tax**
-      ticked can be selected.
+    - **Document Type**: **Customer Invoice** or **Vendor Bill**. Leave empty
+      to apply to both.
+    - **Minimum Amount**: the minimum **payment** total (taxes included) from
+      which the withholding applies. It is compared with the total of the
+      invoices of the same partner paid together that the rule covers: two
+      bills of 700 paid together reach a minimum of 1,000. The threshold is
+      inclusive. Use 0 for no minimum. This amount cannot be negative.
+    - **Withholding Type**: the type to apply.
 
-Product rules are filtered by company, document type and
-minimum amount before selecting the highest applicable threshold (then the
-lowest rule ID in case of a tie). Rules without products follow the same
-compatibility checks. Alerts, available journals and invoice allocation
-proposals use this selection.
+A rule with products **replaces** the general rules: a rent of 1,500 is only
+subject to the rent type, even when a general rule applies from 1,000. For each
+product, and among general rules, the highest applicable threshold is used (then
+the lowest rule ID in case of a tie). If the products of an invoice lead to
+several types, the user chooses one when registering the payment.
 
 **Accounting reference**
 
-Use Odoo's standard outstanding receipt/payment account on each payment method.
-A shared journal can use different accounts for incoming and outgoing payments:
+Use the accounts of the withholding type or, when empty, Odoo's standard
+outstanding receipt/payment account on each payment method:
 
 - **Customer invoice** (inbound payment method): example tax account 434100,
   withholding suffered. Entry: debit tax receivable, credit the invoice's
@@ -64,29 +67,29 @@ Account types still affect financial report classification; accepting an
 account does not verify or correct its presentation in those reports.
 
 The journal's default bank account is not the tax account: withholding must use
-its selected payment method's fiscal account, for the actual payment direction.
+the fiscal account of its type or payment method, for the actual payment
+direction.
 
-A withholding journal must have type **Bank** and a valid rate. A configured
-payment method account must be active, available to the journal's company and
+A withholding journal must have type **Bank**. A configured
+fiscal account must be active, available to the journal's company and
 of type Current Assets or Current Liabilities. It must differ from the journal's default bank account and the company's transfer
 account. A forced account currency must also match the payment currency.
 
 The rate is stored as a fraction: `0 < rate <= 1`, where `0.015` means 1.5%
-and `1` means 100%. The journal form displays and accepts percentages.
+and `1` means 100%. The type form displays and accepts percentages.
 
 You may save a journal while its payment method account is still empty, to
 finish configuration afterward. Creating or posting a withholding payment
-requires an explicit fiscal account on the selected method. Direct ORM calls
+requires an explicit fiscal account on the type or the selected method. Direct ORM calls
 and forced journal entry generation follow the same rule; the payment's actual
 account and generated entry must match that configured account. Withholding
 payments cannot fall back to a normal outstanding or transfer account. Regular
 bank/cash payments keep Odoo's standard behavior.
 
-Configuration remains editable as long as it is valid. The module does not
-freeze the journal or its accounts after a payment has been posted. Changing
-the rate or payment method account affects future payments without rewriting
-existing journal entries. Changing a journal's withholding flag also
-changes the withholding classification of payments linked to that journal.
+Each withholding payment stores its type, its rate and its base. Changing the
+rate or the accounts of a type affects future payments only, without rewriting
+existing payments or journal entries. A journal that already has withholding
+payments must remain a withholding tax journal.
 
 For a gross invoice of 2,000 and a withholding of 30, register a withholding
 payment of 30 and a bank payment of 1,970. Reconcile both payment counterpart
