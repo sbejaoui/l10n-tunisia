@@ -135,6 +135,7 @@ msgid "Description"
 msgstr "Description"
 
 #. module: l10n_tn_withholding_tax
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_chart_template__display_name
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_journal__display_name
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_move__display_name
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_move_line__display_name
@@ -165,6 +166,7 @@ msgid "Has Multiple Bills"
 msgstr "Plusieurs factures"
 
 #. module: l10n_tn_withholding_tax
+#: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_chart_template__id
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_journal__id
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_move__id
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_account_move_line__id
@@ -481,6 +483,8 @@ msgid "Withholding Rules"
 msgstr "Règles de retenue à la source"
 
 #. module: l10n_tn_withholding_tax
+#. odoo-python
+#: code:addons/l10n_tn_withholding_tax/models/template_tn.py:0
 #: model_terms:ir.ui.view,arch_db:l10n_tn_withholding_tax.view_payment_form_withholding
 msgid "Withholding Tax"
 msgstr "Retenue à la source"
@@ -909,6 +913,11 @@ msgstr "Types de retenue"
 #: model_terms:ir.ui.view,arch_db:l10n_tn_withholding_tax.view_l10n_tn_withholding_type_form
 msgid "e.g. Rent 10%"
 msgstr "p. ex. Loyer 10%"
+
+#. module: l10n_tn_withholding_tax
+#: model:ir.model,name:l10n_tn_withholding_tax.model_account_chart_template
+msgid "Account Chart Template"
+msgstr "Modèle de plan comptable"
 
 #. module: l10n_tn_withholding_tax
 #: model:ir.model.fields,field_description:l10n_tn_withholding_tax.field_l10n_tn_withholding_rule__amount

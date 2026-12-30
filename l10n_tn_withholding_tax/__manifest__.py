@@ -16,6 +16,7 @@
         # Third-party
         "l10n_tn_account_base",
     ],
+    "post_init_hook": "post_init_hook",
     "excludes": ["l10n_account_withholding_tax"],
     "data": [
         "security/ir.model.access.csv",

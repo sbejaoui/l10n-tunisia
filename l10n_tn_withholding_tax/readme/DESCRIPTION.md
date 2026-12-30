@@ -2,7 +2,8 @@ This module adds Tunisian withholding tax (*retenue à la source*)
 handling on invoice and bill payments. Withholding is a means of payment,
 not a tax line: the invoice total never changes.
 
-It does **not** create any journal, type or rule of its own. You define:
+The Tunisian chart of accounts comes with a default configuration, to be
+checked by your accountant. It is made of:
 
 - one **withholding tax journal** per company;
 - **withholding types**, each with its rate and, optionally, its own

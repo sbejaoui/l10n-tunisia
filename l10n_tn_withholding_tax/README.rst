@@ -36,7 +36,8 @@ This module adds Tunisian withholding tax (*retenue à la source*)
 handling on invoice and bill payments. Withholding is a means of
 payment, not a tax line: the invoice total never changes.
 
-It does **not** create any journal, type or rule of its own. You define:
+The Tunisian chart of accounts comes with a default configuration, to be
+checked by your accountant. It is made of:
 
 - one **withholding tax journal** per company;
 - **withholding types**, each with its rate and, optionally, its own
@@ -71,8 +72,26 @@ Payment** (``l10n_account_withholding_tax``).
 Configuration
 =============
 
-This module does not create any journal, type or rule. You set them up
-in three steps.
+With the Tunisian chart of accounts (``l10n_tn``), the module creates a
+default configuration, when the chart is installed or, for companies
+already using it, when the module is installed:
+
+- the **Withholding Tax** journal (code ``RS``), with accounts 434100
+  for customer receipts and 432000 for vendor payments;
+- the usual withholding types: purchases 0.5%, 1% and 1.5%, rent 10%,
+  fees 10% and 3%, public contracts 3%, royalties 15%;
+- one general rule: *purchases 1%* from 1,000 TND.
+
+**Have your accountant check the rates and the rule**: they change with
+the finance laws. No rule is created for rent or fees, since rules rely
+on your own products: create them and select the matching type.
+
+Reloading the chart restores a missing journal or type, and the default
+rule when the company has no rule left. It never changes existing ones.
+If the company already has a withholding tax journal, no other one is
+created. If another journal already uses the code ``RS``, it is left as
+is: set up the withholding tax journal yourself. Companies on another
+chart, and branches, are set up manually as described below.
 
 **Withholding tax journal**
 
